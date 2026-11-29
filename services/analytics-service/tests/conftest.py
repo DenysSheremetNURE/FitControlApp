@@ -53,7 +53,8 @@ async def create_tables():
 async def _truncate():
     async with engine.begin() as conn:
         await conn.execute(text(
-            "TRUNCATE an_meal_entries, an_daily_stats, an_user_goal_history RESTART IDENTITY"
+            "TRUNCATE an_meal_entries, an_daily_stats, an_user_goal_history, "
+            "an_meal_plan_items, an_meal_plans RESTART IDENTITY"
         ))
 
 
@@ -81,16 +82,19 @@ async def anon_client():
 def add_meal(client):
     async def _add(eaten_at: str, calories: float, *, user_id: str = TEST_USER, name: str = "Їжа",
                    meal_type: str = "other", protein: float = 0, fat: float = 0, carbs: float = 0):
-        r = await client.post("/analytics/dev/meals", json={
-            "user_id": user_id,
-            "eaten_at": eaten_at,
-            "meal_type": meal_type,
-            "name": name,
-            "calories": calories,
-            "protein": protein,
-            "fat": fat,
-            "carbs": carbs,
-        })
+        app.dependency_overrides[get_current_user_id] = lambda: user_id
+        try:
+            r = await client.post("/analytics/dev/meals", json={
+                "eaten_at": eaten_at,
+                "meal_type": meal_type,
+                "name": name,
+                "calories": calories,
+                "protein": protein,
+                "fat": fat,
+                "carbs": carbs,
+            })
+        finally:
+            app.dependency_overrides[get_current_user_id] = lambda: TEST_USER
         assert r.status_code == 201, r.text
         return r.json()
     return _add

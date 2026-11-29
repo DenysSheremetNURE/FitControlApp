@@ -8,5 +8,7 @@ class Settings(BaseSettings):
     jwt_issuer: str
     jwt_audience: str
 
+    rabbitmq_url: str | None = None
+
 
 settings = Settings()

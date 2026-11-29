@@ -5,16 +5,21 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db import get_session
 from app.tables import DailyStat, MealEntry
 from app.schemes import MealIn
+from app.security import get_current_user_id
 
 router = APIRouter(prefix="/analytics/dev", tags=["Dev: тестові дані"])
 
 
 @router.post("/meals", status_code=201)
-async def add_meal(meal: MealIn, session: AsyncSession = Depends(get_session)):
+async def add_meal(
+    meal: MealIn,
+    user_id: str = Depends(get_current_user_id),
+    session: AsyncSession = Depends(get_session),
+):
     day = meal.eaten_at.date()
 
     session.add(MealEntry(
-        user_id=meal.user_id,
+        user_id=user_id,
         day=day,
         eaten_at=meal.eaten_at,
         meal_type=meal.meal_type,
@@ -26,7 +31,7 @@ async def add_meal(meal: MealIn, session: AsyncSession = Depends(get_session)):
     ))
 
     stmt = insert(DailyStat).values(
-        user_id=meal.user_id,
+        user_id=user_id,
         day=day,
         calories=meal.calories,
         protein=meal.protein,

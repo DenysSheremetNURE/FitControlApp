@@ -1,4 +1,4 @@
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -6,9 +6,19 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_session
-from app.schemes import HabitsReport, MealTypeHabit, ProgressReport, TopFood
+from app.schemes import (
+    HabitsReport,
+    MealTypeAdherence,
+    MealTypeHabit,
+    NutrientAdherence,
+    PlanAdherenceReport,
+    PlanDayAdherence,
+    ProgressReport,
+    SkippedItem,
+    TopFood,
+)
 from app.security import get_current_user_id
-from app.tables import DailyStat, GoalHistory, MealEntry
+from app.tables import DailyStat, GoalHistory, MealEntry, MealPlanCopy, MealPlanItem
 
 router = APIRouter(prefix="/analytics/reports", tags=["Звіти"])
 
@@ -165,4 +175,106 @@ async def habits_report(
         breakfast_skipped_days=sum(1 for types in meal_types_by_day.values() if "breakfast" not in types),
         weekday_avg_calories=round(sum(weekday) / len(weekday), 1) if weekday else None,
         weekend_avg_calories=round(sum(weekend) / len(weekend), 1) if weekend else None,
+    )
+
+def percent_of(part: float, whole: float) -> float | None:
+    return round(part / whole * 100, 1) if whole else None
+
+
+def nutrient(items: list[MealPlanItem], field: str) -> NutrientAdherence:
+    planned = sum(getattr(i, field) for i in items)
+    consumed = sum(getattr(i, field) for i in items if i.consumed)
+    return NutrientAdherence(
+        planned=round(planned, 1),
+        consumed=round(consumed, 1),
+        percent=percent_of(consumed, planned),
+    )
+
+
+@router.get("/plan-adherence", response_model=PlanAdherenceReport)
+async def plan_adherence_report(
+    user_id: str = Depends(get_current_user_id),
+    date_from: date | None = Query(None),
+    date_to: date | None = Query(None),
+    session: AsyncSession = Depends(get_session),
+):
+    date_from, date_to = check_period(date_from, date_to, default_days=30)
+
+    result = await session.execute(
+        select(MealPlanCopy).where(
+            MealPlanCopy.user_id == user_id,
+            MealPlanCopy.deleted.is_(False),
+            MealPlanCopy.plan_date.between(date_from, date_to),
+        )
+    )
+    plans = result.scalars().all()
+    plan_days = {p.plan_id: p.plan_date for p in plans}
+
+    items: list[MealPlanItem] = []
+    if plan_days:
+        result = await session.execute(select(MealPlanItem).where(MealPlanItem.plan_id.in_(plan_days)))
+        items = list(result.scalars().all())
+
+    items_by_day = defaultdict(list)
+    for item in items:
+        items_by_day[plan_days[item.plan_id]].append(item)
+
+    days = []
+    fully_followed = on_target = 0
+    for day in sorted(set(plan_days.values())):
+        day_items = items_by_day[day]
+        planned_kcal = sum(i.calories for i in day_items)
+        consumed_kcal = sum(i.calories for i in day_items if i.consumed)
+        consumed_count = sum(1 for i in day_items if i.consumed)
+
+        if day_items and consumed_count == len(day_items):
+            fully_followed += 1
+        if planned_kcal and abs(consumed_kcal - planned_kcal) / planned_kcal * 100 <= TOLERANCE_PERCENT:
+            on_target += 1
+
+        days.append(PlanDayAdherence(
+            day=day,
+            planned_calories=round(planned_kcal, 1),
+            consumed_calories=round(consumed_kcal, 1),
+            items_planned=len(day_items),
+            items_consumed=consumed_count,
+            completion_percent=percent_of(consumed_count, len(day_items)),
+        ))
+
+    by_meal_type = []
+    for meal_type in ["breakfast", "lunch", "dinner", "snack"]:
+        typed = [i for i in items if i.meal_type == meal_type]
+        if not typed:
+            continue
+        consumed_count = sum(1 for i in typed if i.consumed)
+        by_meal_type.append(MealTypeAdherence(
+            meal_type=meal_type,
+            items_planned=len(typed),
+            items_consumed=consumed_count,
+            completion_percent=percent_of(consumed_count, len(typed)),
+        ))
+
+    skipped = Counter(i.name.strip() for i in items if not i.consumed)
+    most_skipped = [
+        SkippedItem(name=name, count=count)
+        for name, count in sorted(skipped.items(), key=lambda x: (-x[1], x[0]))[:5]
+    ]
+
+    consumed_total = sum(1 for i in items if i.consumed)
+    return PlanAdherenceReport(
+        date_from=date_from,
+        date_to=date_to,
+        days_with_plan=len(days),
+        days_fully_followed=fully_followed,
+        days_on_target=on_target,
+        items_planned=len(items),
+        items_consumed=consumed_total,
+        completion_percent=percent_of(consumed_total, len(items)),
+        calories=nutrient(items, "calories"),
+        protein=nutrient(items, "protein"),
+        fat=nutrient(items, "fat"),
+        carbs=nutrient(items, "carbs"),
+        by_meal_type=by_meal_type,
+        most_skipped=most_skipped,
+        days=days,
     )

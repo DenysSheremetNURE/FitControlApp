@@ -102,6 +102,8 @@ PROTECTED = [
     ("PUT", "/analytics/goals/me"),
     ("GET", "/analytics/reports/progress"),
     ("GET", "/analytics/reports/habits"),
+    ("GET", "/analytics/reports/plan-adherence"),
+    ("POST", "/analytics/dev/meals"),
 ]
 
 
@@ -123,6 +125,21 @@ async def test_user_id_is_taken_from_token(anon_client):
     bob = {"Authorization": f"Bearer {make_token(sub='bob')}"}
     r = await anon_client.get("/analytics/goals/me", headers=bob)
     assert r.status_code == 404
+
+
+async def test_meal_is_saved_for_token_owner(anon_client):
+    alice = {"Authorization": f"Bearer {make_token(sub='alice')}"}
+    bob = {"Authorization": f"Bearer {make_token(sub='bob')}"}
+    meal = {"eaten_at": "2026-11-05T12:00:00Z", "name": "Борщ", "calories": 350}
+
+    r = await anon_client.post("/analytics/dev/meals", json=meal, headers=alice)
+    assert r.status_code == 201
+
+    r = await anon_client.get("/analytics/stats/daily", params={"day": "2026-11-05"}, headers=alice)
+    assert r.json()["calories"] == 350
+
+    r = await anon_client.get("/analytics/stats/daily", params={"day": "2026-11-05"}, headers=bob)
+    assert r.json()["calories"] == 0
 
 
 async def test_invalid_token_over_http(anon_client):

@@ -52,7 +52,6 @@ async def test_day_is_taken_from_eaten_at_with_its_timezone(client, add_meal):
 
 async def test_default_values_for_optional_fields(client):
     r = await client.post("/analytics/dev/meals", json={
-        "user_id": "test-user",
         "eaten_at": "2026-11-05T12:00:00Z",
         "name": "Щось",
         "calories": 100,
@@ -65,13 +64,12 @@ async def test_default_values_for_optional_fields(client):
 
 
 async def test_validation_errors(client):
-    base = {"user_id": "u", "eaten_at": "2026-11-05T12:00:00Z", "name": "x", "calories": 100}
+    base = {"eaten_at": "2026-11-05T12:00:00Z", "name": "x", "calories": 100}
     bad_cases = [
         {**base, "calories": -1},
         {**base, "calories": 10001},
         {**base, "protein": -5},
         {**base, "meal_type": "brunch"},
-        {**base, "user_id": ""},
         {**base, "name": "x" * 201},
         {**base, "eaten_at": "not-a-date"},
         {k: v for k, v in base.items() if k != "calories"},
