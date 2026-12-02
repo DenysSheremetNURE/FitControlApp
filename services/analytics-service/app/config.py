@@ -10,5 +10,8 @@ class Settings(BaseSettings):
 
     rabbitmq_url: str | None = None
 
+    # POST /analytics/dev/meals writes stats directly, bypassing meal plans. Test data only, off by default.
+    enable_dev_endpoints: bool = False
+
 
 settings = Settings()
