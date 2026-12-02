@@ -103,6 +103,22 @@ export interface HabitsReport {
   weekend_avg_calories: number | null;
 }
 
+export interface Achievement {
+  code: string;
+  title: string;
+  description: string;
+  unlocked: boolean;
+  progress: number;
+  target: number;
+  unlocked_on: string | null;
+}
+
+export interface AchievementsReport {
+  unlocked_count: number;
+  total: number;
+  achievements: Achievement[];
+}
+
 // The analytics service builds its reports from meal-plan events it receives via RabbitMQ,
 // so a change made in the meal plan shows up here a second or two later.
 @Injectable({ providedIn: 'root' })
@@ -136,6 +152,10 @@ export class AnalyticsService {
 
   getHabits(days: number): Observable<HabitsReport> {
     return this.http.get<HabitsReport>(ApiEndpoints.analytics.habits, { params: periodParams(days) });
+  }
+
+  getAchievements(): Observable<AchievementsReport> {
+    return this.http.get<AchievementsReport>(ApiEndpoints.analytics.achievements);
   }
 
   // The report only lists days that have a plan; this fills the gaps with zeros for charts.

@@ -9,14 +9,17 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { MatDialog } from '@angular/material/dialog';
 import { MatTabsModule } from '@angular/material/tabs';
 import { ChartConfiguration } from 'chart.js';
 import { forkJoin } from 'rxjs';
+import { AchievementsViewComponent } from '../../shared/achievements-view/achievements-view.component';
 import { ChartComponent } from '../../shared/chart/chart.component';
+import { ShareDialogComponent, ShareDialogData } from '../../shared/share-dialog/share-dialog.component';
 import { addDays, parseIsoDate, toIsoDate } from '../../shared/date-utils';
 import { MealType, MealTypeLabels } from '../meals/meal.models';
 import {
-  AnalyticsService, DayStats, Goal, HabitsReport, PlanAdherenceReport, PlanDayAdherence, ProgressReport, RangeStats,
+  AchievementsReport, AnalyticsService, DayStats, Goal, HabitsReport, PlanAdherenceReport, PlanDayAdherence, ProgressReport, RangeStats,
 } from './analytics.service';
 
 const COLORS = { planned: '#8a9bb8', eaten: '#2563eb', goal: '#d9485f', protein: '#2563eb', fat: '#f59e0b', carbs: '#10b981' };
@@ -25,7 +28,7 @@ const COLORS = { planned: '#8a9bb8', eaten: '#2563eb', goal: '#d9485f', protein:
   selector: 'app-analytics',
   imports: [
     DecimalPipe, ReactiveFormsModule, MatCardModule, MatButtonModule, MatButtonToggleModule, MatIconModule,
-    MatFormFieldModule, MatInputModule, MatProgressSpinnerModule, MatTabsModule, ChartComponent,
+    MatFormFieldModule, MatInputModule, MatProgressSpinnerModule, MatTabsModule, ChartComponent, AchievementsViewComponent,
   ],
   templateUrl: './analytics.component.html',
   styleUrl: './analytics.component.css',
@@ -33,6 +36,7 @@ const COLORS = { planned: '#8a9bb8', eaten: '#2563eb', goal: '#d9485f', protein:
 export class AnalyticsComponent implements OnInit {
   private readonly analytics = inject(AnalyticsService);
   private readonly snackBar = inject(MatSnackBar);
+  private readonly dialog = inject(MatDialog);
 
   readonly period = signal(7);
   readonly loading = signal(true);
@@ -45,6 +49,7 @@ export class AnalyticsComponent implements OnInit {
   readonly stats = signal<RangeStats | null>(null);
   readonly progress = signal<ProgressReport | null>(null);
   readonly habits = signal<HabitsReport | null>(null);
+  readonly achievements = signal<AchievementsReport | null>(null);
 
   readonly goalInput = new FormControl<number | null>(null, [Validators.required, Validators.min(1), Validators.max(10000)]);
 
@@ -169,6 +174,7 @@ export class AnalyticsComponent implements OnInit {
       stats: this.analytics.getStats(days),
       progress: this.analytics.getProgress(days),
       habits: this.analytics.getHabits(days),
+      achievements: this.analytics.getAchievements(),
     }).subscribe({
       next: result => {
         this.report.set(result.report);
@@ -177,6 +183,7 @@ export class AnalyticsComponent implements OnInit {
         this.stats.set(result.stats);
         this.progress.set(result.progress);
         this.habits.set(result.habits);
+        this.achievements.set(result.achievements);
         if (result.goal) {
           this.goalInput.setValue(Math.round(result.goal.daily_calories));
         }
@@ -206,6 +213,25 @@ export class AnalyticsComponent implements OnInit {
         this.snackBar.open('Could not save the goal.', 'OK', { duration: 4000 });
       },
     });
+  }
+
+  shareAchievements(): void {
+    const report = this.achievements();
+    if (!report) {
+      return;
+    }
+    const data: ShareDialogData = {
+      kind: 'achievements',
+      title: `My achievements: ${report.unlocked_count} of ${report.total}`,
+      payload: report,
+    };
+    this.dialog.open<ShareDialogComponent, ShareDialogData, string>(ShareDialogComponent, { data })
+      .afterClosed()
+      .subscribe(groupName => {
+        if (groupName) {
+          this.snackBar.open(`Shared to ${groupName}`, undefined, { duration: 2500 });
+        }
+      });
   }
 
   formatDate(date: string): string {

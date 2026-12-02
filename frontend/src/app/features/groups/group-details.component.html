@@ -1,0 +1,101 @@
+@if (loading()) {
+  <div class="state-block"><mat-spinner diameter="40" /></div>
+} @else if (error()) {
+  <div class="state-block">
+    <mat-icon>group_off</mat-icon>
+    <span>Group not found or you are not a member.</span>
+    <a mat-stroked-button routerLink="/groups">Back to groups</a>
+  </div>
+} @else if (group(); as g) {
+  <div class="page-header">
+    <div>
+      <a mat-button routerLink="/groups" class="back"><mat-icon>arrow_back</mat-icon> Groups</a>
+      <h1>{{ g.name }}</h1>
+    </div>
+    <div class="header-actions">
+      <button mat-stroked-button (click)="leave()">Leave</button>
+      @if (isAdmin()) {
+        <button mat-stroked-button class="danger" (click)="deleteGroup()">Delete group</button>
+      }
+    </div>
+  </div>
+
+  <div class="layout">
+    <div class="side">
+      @if (isAdmin()) {
+        <mat-card appearance="outlined">
+          <h2 class="card-title">Invite code</h2>
+          <div class="code-row">
+            <span class="code">{{ g.inviteCode }}</span>
+            <button mat-icon-button (click)="copyCode()" aria-label="Copy invite code"><mat-icon>content_copy</mat-icon></button>
+          </div>
+          <div class="muted hint">Give it to people you want in the group.</div>
+          <button mat-button (click)="regenerateCode()">Create a new code</button>
+        </mat-card>
+      }
+
+      <mat-card appearance="outlined">
+        <h2 class="card-title">Members ({{ g.members.length }})</h2>
+        @for (m of g.members; track m.userId) {
+          <div class="member">
+            <div class="member-text">
+              <div>{{ memberName(m) }} @if (m.userId === myUserId()) {<span class="muted">(you)</span>}</div>
+              @if (m.displayName) {
+                <div class="muted small">{{ m.email }}</div>
+              }
+            </div>
+            <span class="role" [class.admin]="m.role === 'Admin'">{{ m.role === 'Admin' ? 'Admin' : 'Member' }}</span>
+            @if (isAdmin() && m.userId !== myUserId()) {
+              <button mat-icon-button [matMenuTriggerFor]="menu" aria-label="Member actions"><mat-icon>more_vert</mat-icon></button>
+              <mat-menu #menu="matMenu">
+                @if (m.role === 'Member') {
+                  <button mat-menu-item (click)="makeAdmin(m)"><mat-icon>shield_person</mat-icon>Make admin</button>
+                } @else {
+                  <button mat-menu-item (click)="makeMember(m)"><mat-icon>person</mat-icon>Make member</button>
+                }
+                <button mat-menu-item (click)="remove(m)"><mat-icon>person_remove</mat-icon>Remove from group</button>
+              </mat-menu>
+            }
+          </div>
+        }
+      </mat-card>
+    </div>
+
+    <div class="feed">
+      <div class="feed-header">
+        <h2 class="card-title">Shared in this group</h2>
+        <div class="feed-actions">
+          <a mat-stroked-button routerLink="/shopping"><mat-icon>shopping_cart</mat-icon> Share a shopping list</a>
+          <a mat-stroked-button routerLink="/analytics"><mat-icon>emoji_events</mat-icon> Share achievements</a>
+        </div>
+      </div>
+
+      @for (share of feed(); track share.id) {
+        <mat-card appearance="outlined" class="share">
+          <div class="share-header" (click)="toggleShare(share.id)">
+            <mat-icon class="kind">{{ share.kind === 'shopping-list' ? 'shopping_cart' : 'emoji_events' }}</mat-icon>
+            <div class="share-text">
+              <div class="share-title">{{ share.title }}</div>
+              <div class="muted small">{{ share.authorName }} · {{ share.createdAt | date: 'd MMM, HH:mm' }}</div>
+            </div>
+            @if (share.canDelete) {
+              <button mat-icon-button (click)="deleteShare(share); $event.stopPropagation()" aria-label="Delete"><mat-icon>delete</mat-icon></button>
+            }
+            <mat-icon>{{ openShares().has(share.id) ? 'expand_less' : 'expand_more' }}</mat-icon>
+          </div>
+          @if (openShares().has(share.id)) {
+            <div class="share-body">
+              @if (share.kind === 'shopping-list') {
+                <app-shopping-list-view [list]="asShoppingList(share)" [checkable]="true" />
+              } @else {
+                <app-achievements-view [achievements]="asAchievements(share).achievements" [compact]="true" />
+              }
+            </div>
+          }
+        </mat-card>
+      } @empty {
+        <p class="muted">Nothing shared yet. Share a shopping list or your achievements.</p>
+      }
+    </div>
+  </div>
+}

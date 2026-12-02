@@ -198,5 +198,23 @@
         </div>
       }
     </mat-tab>
+    <!-- ================= Achievements ================= -->
+    <mat-tab label="Achievements">
+      @if (achievements(); as a) {
+        <div class="tab-body">
+          <div class="achievements-header">
+            <div>
+              <span class="mid-number">{{ a.unlocked_count }}</span>
+              <span class="muted"> of {{ a.total }} unlocked (all time)</span>
+            </div>
+            <button mat-flat-button (click)="shareAchievements()" [disabled]="a.unlocked_count === 0">
+              <mat-icon>share</mat-icon>
+              Share to group
+            </button>
+          </div>
+          <app-achievements-view [achievements]="a.achievements" />
+        </div>
+      }
+    </mat-tab>
   </mat-tab-group>
 }

@@ -29,7 +29,9 @@ export class ShellComponent {
     { path: '/', label: 'Dashboard', icon: 'dashboard', exact: true },
     { path: '/meals', label: 'Meal plan', icon: 'restaurant_menu', exact: false },
     { path: '/recipes', label: 'Recipes', icon: 'menu_book', exact: false },
+    { path: '/shopping', label: 'Shopping list', icon: 'shopping_cart', exact: false },
     { path: '/analytics', label: 'Analytics', icon: 'insights', exact: false },
+    { path: '/groups', label: 'Groups', icon: 'groups', exact: false },
     { path: '/settings', label: 'Food preferences', icon: 'tune', exact: false },
   ];
 

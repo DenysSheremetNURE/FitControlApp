@@ -39,6 +39,18 @@ export const routes: Routes = [
         loadComponent: () => import('./features/settings/settings.component').then(m => m.SettingsComponent),
       },
       {
+        path: 'shopping',
+        loadComponent: () => import('./features/shopping/shopping-list.component').then(m => m.ShoppingListComponent),
+      },
+      {
+        path: 'groups',
+        loadComponent: () => import('./features/groups/groups.component').then(m => m.GroupsComponent),
+      },
+      {
+        path: 'groups/:id',
+        loadComponent: () => import('./features/groups/group-details.component').then(m => m.GroupDetailsComponent),
+      },
+      {
         path: 'analytics',
         loadComponent: () => import('./features/analytics/analytics.component').then(m => m.AnalyticsComponent),
       },
