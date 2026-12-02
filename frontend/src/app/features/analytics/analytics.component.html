@@ -1,0 +1,86 @@
+<div class="page-header">
+  <h1>Analytics</h1>
+  <mat-button-toggle-group [value]="period()" (change)="setPeriod($event.value)" hideSingleSelectionIndicator>
+    <mat-button-toggle [value]="7">Week</mat-button-toggle>
+    <mat-button-toggle [value]="30">Month</mat-button-toggle>
+  </mat-button-toggle-group>
+</div>
+
+@if (loading()) {
+  <div class="state-block"><mat-spinner diameter="40" /></div>
+} @else if (error()) {
+  <div class="state-block">
+    <mat-icon>cloud_off</mat-icon>
+    <span>Could not load analytics.</span>
+    <button mat-stroked-button (click)="load()">Retry</button>
+  </div>
+} @else if (report(); as r) {
+  <div class="card-grid">
+    <mat-card appearance="outlined">
+      <h2 class="card-title">Plan completion</h2>
+      <div class="big-number">{{ r.completion_percent ?? 0 | number: '1.0-0' }}%</div>
+      <div class="muted">{{ r.items_consumed }} of {{ r.items_planned }} planned items eaten</div>
+    </mat-card>
+
+    <mat-card appearance="outlined">
+      <h2 class="card-title">Days on target</h2>
+      <div class="big-number">{{ r.days_on_target }}</div>
+      <div class="muted">
+        eaten within ±10% of plan · {{ r.days_fully_followed }} fully followed · {{ r.days_with_plan }} days planned
+      </div>
+    </mat-card>
+
+    <mat-card appearance="outlined">
+      <h2 class="card-title">Daily calorie goal</h2>
+      <div class="goal-form">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>kcal per day</mat-label>
+          <input matInput type="number" [formControl]="goalInput" (keydown.enter)="saveGoal()" />
+        </mat-form-field>
+        <button mat-flat-button type="button" (click)="saveGoal()" [disabled]="savingGoal()">Save</button>
+      </div>
+      @if (!goal()) {
+        <div class="muted">No goal yet. It will appear on charts once set.</div>
+      }
+    </mat-card>
+
+    <mat-card appearance="outlined" class="wide">
+      <h2 class="card-title">Calories per day</h2>
+      @if (r.days_with_plan === 0) {
+        <p class="muted">No meal plans in this period yet. Add something in the meal plan and tick it off when eaten.</p>
+      }
+      <app-chart [config]="caloriesChart()" [height]="300" />
+    </mat-card>
+
+    <mat-card appearance="outlined">
+      <h2 class="card-title">Eaten macros</h2>
+      @if (hasMacros()) {
+        <app-chart [config]="macrosChart()" [height]="260" />
+      } @else {
+        <p class="muted">Nothing eaten in this period yet.</p>
+      }
+    </mat-card>
+
+    <mat-card appearance="outlined">
+      <h2 class="card-title">By meal</h2>
+      @if (r.by_meal_type.length) {
+        <app-chart [config]="mealTypeChart()" [height]="220" />
+      } @else {
+        <p class="muted">No data yet.</p>
+      }
+    </mat-card>
+
+    <mat-card appearance="outlined">
+      <h2 class="card-title">Most skipped</h2>
+      @if (r.most_skipped.length) {
+        <ul class="skipped">
+          @for (item of r.most_skipped; track item.name) {
+            <li><span>{{ item.name }}</span><span class="muted">{{ item.count }}×</span></li>
+          }
+        </ul>
+      } @else {
+        <p class="muted">Nothing skipped. Nice.</p>
+      }
+    </mat-card>
+  </div>
+}
