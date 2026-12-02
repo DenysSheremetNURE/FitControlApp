@@ -18,6 +18,10 @@ logging.basicConfig(level=logging.INFO, format="%(levelname)s:     %(name)s - %(
 async def lifespan(app: FastAPI):
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        await conn.execute(text("ALTER TABLE an_meal_entries ADD COLUMN IF NOT EXISTS plan_id VARCHAR(64)"))
+        await conn.execute(text(
+            "CREATE INDEX IF NOT EXISTS ix_an_meal_entries_plan_id ON an_meal_entries (plan_id)"
+        ))
 
     consumer = None
     if settings.rabbitmq_url:

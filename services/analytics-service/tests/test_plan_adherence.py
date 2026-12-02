@@ -214,3 +214,87 @@ async def test_period_validation(client):
     r = await client.get("/analytics/reports/plan-adherence",
                          params={"date_from": "2026-11-10", "date_to": "2026-11-01"})
     assert r.status_code == 422
+
+
+async def daily(client, day: str) -> dict:
+    r = await client.get("/analytics/stats/daily", params={"day": day})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+async def test_consumed_plan_items_go_to_daily_stats(client):
+    await send(PLAN_UPDATED, updated("p1", "2026-11-10", meals=[
+        {"mealType": "breakfast", "items": [item("Вівсянка", 400, True, protein=15, fat=8, carbs=60)]},
+        {"mealType": "dinner", "items": [item("Салат", 300, False)]},
+    ]))
+
+    assert await daily(client, "2026-11-10") == {
+        "day": "2026-11-10", "calories": 400, "protein": 15, "fat": 8, "carbs": 60, "meals_count": 1,
+    }
+
+
+async def test_unconsumed_item_is_removed_from_stats(client):
+    meals = lambda consumed: [{"mealType": "lunch", "items": [item("Борщ", 600, consumed)]}]
+    await send(PLAN_UPDATED, updated("p1", "2026-11-10", version=1, meals=meals(True)))
+    await send(PLAN_UPDATED, updated("p1", "2026-11-10", version=2, meals=meals(False)))
+
+    body = await daily(client, "2026-11-10")
+    assert (body["calories"], body["meals_count"]) == (0, 0)
+
+
+async def test_deleted_plan_is_removed_from_stats(client):
+    await send(PLAN_UPDATED, updated("p1", "2026-11-10", version=1, meals=[
+        {"mealType": "lunch", "items": [item("Борщ", 600, True)]},
+    ]))
+    await send(PLAN_DELETED, deleted("p1", "2026-11-10", version=1))
+
+    body = await daily(client, "2026-11-10")
+    assert (body["calories"], body["meals_count"]) == (0, 0)
+
+
+async def test_manual_and_plan_meals_add_up(client, add_meal):
+    await add_meal("2026-11-10T09:00:00Z", 300, name="Кава з молоком")
+    await send(PLAN_UPDATED, updated("p1", "2026-11-10", meals=[
+        {"mealType": "lunch", "items": [item("Борщ", 500, True)]},
+    ]))
+    body = await daily(client, "2026-11-10")
+    assert (body["calories"], body["meals_count"]) == (800, 2)
+
+    await send(PLAN_DELETED, deleted("p1", "2026-11-10", version=1))
+    body = await daily(client, "2026-11-10")
+    assert (body["calories"], body["meals_count"]) == (300, 1)
+
+
+async def test_moving_plan_to_another_day_moves_stats(client):
+    meals = [{"mealType": "lunch", "items": [item("Борщ", 500, True)]}]
+    await send(PLAN_UPDATED, updated("p1", "2026-11-10", version=1, meals=meals))
+    await send(PLAN_UPDATED, updated("p1", "2026-11-11", version=2, meals=meals))
+
+    assert (await daily(client, "2026-11-10"))["calories"] == 0
+    assert (await daily(client, "2026-11-11"))["calories"] == 500
+
+
+async def test_stale_event_does_not_change_stats(client):
+    await send(PLAN_UPDATED, updated("p1", "2026-11-10", version=2, meals=[
+        {"mealType": "lunch", "items": [item("Борщ", 500, True)]},
+    ]))
+    await send(PLAN_UPDATED, updated("p1", "2026-11-10", version=1, meals=[
+        {"mealType": "lunch", "items": [item("Борщ", 500, True), item("Хліб", 100, True)]},
+    ]))
+    assert (await daily(client, "2026-11-10"))["calories"] == 500
+
+
+async def test_plan_meals_are_used_in_progress_and_habits(client, set_goal):
+    await set_goal(1000, valid_from="2026-11-01")
+    await send(PLAN_UPDATED, updated("p1", "2026-11-10", meals=[
+        {"mealType": "breakfast", "items": [item("Сирники", 450, True)]},
+        {"mealType": "lunch", "items": [item("Курка з рисом", 550, True)]},
+    ]))
+
+    r = await client.get("/analytics/reports/progress", params=PERIOD)
+    assert r.json()["days_on_target"] == 1
+
+    r = await client.get("/analytics/reports/habits", params=PERIOD)
+    habits = r.json()
+    assert habits["meals_logged"] == 2
+    assert {f["name"] for f in habits["top_foods"]} == {"сирники", "курка з рисом"}
