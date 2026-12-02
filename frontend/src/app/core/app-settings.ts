@@ -13,9 +13,13 @@ export const ApiEndpoints = {
     plans: `${api}/meals/plans`,
     foods: `${api}/meals/foods`,
     recipes: `${api}/meals/recipes`,
+    preferences: `${api}/meals/preferences`,
   },
   analytics: {
     goal: `${api}/analytics/goals/me`,
     planAdherence: `${api}/analytics/reports/plan-adherence`,
+    statsRange: `${api}/analytics/stats/range`,
+    progress: `${api}/analytics/reports/progress`,
+    habits: `${api}/analytics/reports/habits`,
   },
 };

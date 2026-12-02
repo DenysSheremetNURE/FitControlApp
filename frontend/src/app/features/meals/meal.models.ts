@@ -92,5 +92,57 @@ export interface NewMealItem {
 // 422 body when the item conflicts with the user's dietary preferences.
 export interface DietaryConflictResponse {
   message: string;
-  conflicts: unknown[];
+  conflicts: DietaryConflict[];
+}
+
+// ---- Recipes ----
+
+export interface RecipeIngredient {
+  foodId: number;
+  foodName: string;
+  amountG: number;
+  nutrition: NutritionFacts;
+}
+
+export interface Recipe {
+  id: string;
+  title: string;
+  description: string | null;
+  instructions: string | null;
+  servings: number;
+  isMine: boolean;
+  createdAt: string;
+  updatedAt: string;
+  ingredients: RecipeIngredient[];
+  nutrition: NutritionFacts;
+  nutritionPerServing: NutritionFacts;
+  conflicts: DietaryConflict[];
+}
+
+export interface RecipeRequest {
+  title: string;
+  description: string | null;
+  instructions: string | null;
+  servings: number;
+  ingredients: { foodId: number; amountG: number }[];
+}
+
+// ---- Dietary preferences ----
+
+export interface DietaryConflict {
+  foodId: number;
+  foodName: string;
+  category: string;
+  reason: 'excludedFood' | 'excludedCategory';
+}
+
+export interface FoodCategory {
+  name: string;
+  foodCount: number;
+}
+
+export interface DietaryPreferences {
+  excludedCategories: string[];
+  excludedFoods: { id: number; name: string; category: string }[];
+  updatedAt: string | null;
 }

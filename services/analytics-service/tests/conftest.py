@@ -6,6 +6,7 @@ import asyncpg
 MAIN_URL = os.environ["DATABASE_URL"]
 TEST_DB_NAME = "analytics_db_test"
 os.environ["DATABASE_URL"] = MAIN_URL.rsplit("/", 1)[0] + "/" + TEST_DB_NAME
+os.environ["ENABLE_DEV_ENDPOINTS"] = "true"  # tests seed data through /analytics/dev/meals
 
 
 async def _ensure_test_database():

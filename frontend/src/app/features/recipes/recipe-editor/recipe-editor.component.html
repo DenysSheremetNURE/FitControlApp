@@ -1,0 +1,73 @@
+<h2 mat-dialog-title>{{ recipe ? 'Edit recipe' : 'New recipe' }}</h2>
+
+<mat-dialog-content>
+  <div class="form">
+    <mat-form-field appearance="outline" class="title">
+      <mat-label>Title</mat-label>
+      <input matInput [formControl]="title" />
+      @if (title.hasError('required')) {
+        <mat-error>Title is required</mat-error>
+      }
+    </mat-form-field>
+
+    <mat-form-field appearance="outline" class="servings">
+      <mat-label>Servings</mat-label>
+      <input matInput type="number" [formControl]="servings" min="1" max="100" />
+    </mat-form-field>
+
+    <mat-form-field appearance="outline" class="full">
+      <mat-label>Short description (optional)</mat-label>
+      <input matInput [formControl]="description" />
+    </mat-form-field>
+  </div>
+
+  <h3 class="section">Ingredients</h3>
+  @for (row of rows(); track $index; let i = $index) {
+    <div class="ingredient">
+      <span class="ingredient-name">{{ row.name }}</span>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="grams">
+        <mat-label>g</mat-label>
+        <input matInput type="number" min="0" [value]="row.amountG" (input)="setAmount(i, $any($event.target).value)" />
+      </mat-form-field>
+      <span class="muted kcal">{{ (row.kcalPer100G * row.amountG) / 100 | number: '1.0-0' }} kcal</span>
+      <button mat-icon-button (click)="removeIngredient(i)" aria-label="Remove ingredient">
+        <mat-icon>close</mat-icon>
+      </button>
+    </div>
+  } @empty {
+    <p class="muted">No ingredients yet.</p>
+  }
+
+  <mat-form-field appearance="outline" class="full add">
+    <mat-label>Add ingredient (search foods)</mat-label>
+    <mat-icon matPrefix>add</mat-icon>
+    <input matInput [formControl]="foodSearch" [matAutocomplete]="auto" autocomplete="off" />
+    <mat-autocomplete #auto="matAutocomplete" (optionSelected)="addIngredient($event)">
+      @for (food of foodOptions(); track food.id) {
+        <mat-option [value]="food">
+          <div>{{ food.name }}</div>
+          <div class="option-hint">{{ food.kcalPer100G | number: '1.0-0' }} kcal / 100 g · {{ food.category }}</div>
+        </mat-option>
+      }
+    </mat-autocomplete>
+  </mat-form-field>
+
+  <div class="estimate">
+    ≈ <strong>{{ kcalPerServing() | number: '1.0-0' }}</strong> kcal per serving
+    <span class="muted">({{ totalKcal() | number: '1.0-0' }} kcal total; exact values are calculated by the server)</span>
+  </div>
+
+  <mat-form-field appearance="outline" class="full">
+    <mat-label>Instructions (optional)</mat-label>
+    <textarea matInput rows="4" [formControl]="instructions"></textarea>
+  </mat-form-field>
+
+  @if (error()) {
+    <div class="form-error">{{ error() }}</div>
+  }
+</mat-dialog-content>
+
+<mat-dialog-actions align="end">
+  <button mat-button mat-dialog-close>Cancel</button>
+  <button mat-flat-button (click)="save()" [disabled]="saving()">Save</button>
+</mat-dialog-actions>

@@ -28,7 +28,9 @@ export class ShellComponent {
   readonly navItems = [
     { path: '/', label: 'Dashboard', icon: 'dashboard', exact: true },
     { path: '/meals', label: 'Meal plan', icon: 'restaurant_menu', exact: false },
+    { path: '/recipes', label: 'Recipes', icon: 'menu_book', exact: false },
     { path: '/analytics', label: 'Analytics', icon: 'insights', exact: false },
+    { path: '/settings', label: 'Food preferences', icon: 'tune', exact: false },
   ];
 
   onNavigate(sidenav: MatSidenav): void {

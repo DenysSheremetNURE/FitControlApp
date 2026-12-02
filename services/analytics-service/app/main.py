@@ -44,7 +44,8 @@ async def health():
         await conn.execute(text("SELECT 1"))
     return {"status": "ok", "database": "ok"}
 
-app.include_router(dev.router)
+if settings.enable_dev_endpoints:
+    app.include_router(dev.router)
 app.include_router(stats.router)
 app.include_router(goals.router)
 app.include_router(reports.router)

@@ -1,0 +1,71 @@
+<div class="page-header">
+  <h1>Food preferences</h1>
+  <button mat-flat-button (click)="save()" [disabled]="!dirty() || saving()">
+    <mat-icon>save</mat-icon>
+    Save
+  </button>
+</div>
+
+@if (loading()) {
+  <div class="state-block"><mat-spinner diameter="40" /></div>
+} @else if (error()) {
+  <div class="state-block">
+    <mat-icon>cloud_off</mat-icon>
+    <span>Could not load your preferences.</span>
+    <button mat-stroked-button (click)="load()">Retry</button>
+  </div>
+} @else {
+  <p class="muted intro">
+    Excluded foods are hidden from "suitable" recipe search, and adding them to a plan asks for confirmation.
+    @if (excludedCount() > 0) {
+      Currently excluded: {{ excludedCount() }}.
+    }
+  </p>
+
+  <div class="card-grid">
+    <mat-card appearance="outlined" class="wide">
+      <h2 class="card-title">Exclude food categories</h2>
+      <p class="muted hint">For example, pick "Pork Products" if you don't eat pork, or "Dairy and Egg Products" for a dairy-free diet.</p>
+      <mat-chip-listbox multiple aria-label="Excluded categories">
+        @for (category of categories(); track category.name) {
+          <mat-chip-option
+            [selected]="isExcluded(category.name)"
+            (selectionChange)="setCategory(category.name, $event.selected)">
+            {{ category.name }}
+          </mat-chip-option>
+        }
+      </mat-chip-listbox>
+    </mat-card>
+
+    <mat-card appearance="outlined" class="wide">
+      <h2 class="card-title">Exclude single foods</h2>
+      <mat-form-field appearance="outline" class="search">
+        <mat-label>Search a food to exclude (e.g. peanut)</mat-label>
+        <input matInput [formControl]="foodSearch" [matAutocomplete]="auto" autocomplete="off" />
+        <mat-autocomplete #auto="matAutocomplete" (optionSelected)="addFood($event)">
+          @for (food of foodOptions(); track food.id) {
+            <mat-option [value]="food">
+              <div>{{ food.name }}</div>
+              <div class="option-hint">{{ food.category }}</div>
+            </mat-option>
+          }
+        </mat-autocomplete>
+      </mat-form-field>
+
+      @if (excludedFoods().length === 0) {
+        <p class="muted">No single foods excluded.</p>
+      } @else {
+        <mat-chip-set>
+          @for (food of excludedFoods(); track food.id) {
+            <mat-chip (removed)="removeFood(food.id)">
+              {{ food.name }}
+              <button matChipRemove [attr.aria-label]="'Remove ' + food.name">
+                <mat-icon>cancel</mat-icon>
+              </button>
+            </mat-chip>
+          }
+        </mat-chip-set>
+      }
+    </mat-card>
+  </div>
+}

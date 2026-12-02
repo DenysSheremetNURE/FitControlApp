@@ -1,0 +1,64 @@
+.form {
+  display: grid;
+  grid-template-columns: 1fr 120px;
+  gap: 0 12px;
+  padding-top: 4px;
+}
+
+.full {
+  grid-column: 1 / -1;
+  width: 100%;
+}
+
+.section {
+  font: var(--mat-sys-title-small);
+  margin: 4px 0 8px;
+}
+
+.ingredient {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.ingredient-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.grams {
+  width: 96px;
+}
+
+.kcal {
+  width: 72px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.add {
+  margin-top: 8px;
+}
+
+.option-hint {
+  font-size: 12px;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.estimate {
+  margin: 0 0 16px;
+}
+
+.form-error {
+  color: var(--mat-sys-error);
+}
+
+@media (max-width: 600px) {
+  .form {
+    grid-template-columns: 1fr;
+  }
+}
