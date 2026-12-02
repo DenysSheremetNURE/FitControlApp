@@ -8,7 +8,7 @@ from sqlalchemy import text
 from app import tables
 from app.config import settings
 from app.db import Base, engine
-from app.endpoints import dev, goals, reports, stats
+from app.endpoints import achievements, dev, goals, reports, stats
 from app.messaging import consume_forever
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s:     %(name)s - %(message)s")
@@ -49,3 +49,4 @@ if settings.enable_dev_endpoints:
 app.include_router(stats.router)
 app.include_router(goals.router)
 app.include_router(reports.router)
+app.include_router(achievements.router)

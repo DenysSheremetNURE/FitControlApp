@@ -170,3 +170,19 @@ class PlanAdherenceReport(BaseModel):
     by_meal_type: list[MealTypeAdherence]
     most_skipped: list[SkippedItem]
     days: list[PlanDayAdherence]
+
+
+class Achievement(BaseModel):
+    code: str
+    title: str
+    description: str
+    unlocked: bool
+    progress: int
+    target: int
+    unlocked_on: date | None
+
+
+class AchievementsReport(BaseModel):
+    unlocked_count: int
+    total: int
+    achievements: list[Achievement]
