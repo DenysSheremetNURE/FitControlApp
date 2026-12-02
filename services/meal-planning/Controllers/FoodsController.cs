@@ -3,6 +3,7 @@ using MealPlanningService.Data;
 using MealPlanningService.DTOs;
 using MealPlanningService.Entities;
 using MealPlanningService.Extensions;
+using MealPlanningService.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -22,6 +23,7 @@ public sealed class FoodsController : ControllerBase
     [HttpGet]
     public async Task<ActionResult<PagedResponse<FoodResponse>>> Search(
         [FromQuery, MaxLength(100)] string? search,
+        [FromQuery] bool suitable = false,
         [FromQuery, Range(1, 100)] int limit = 20,
         [FromQuery, Range(0, int.MaxValue)] int offset = 0,
         CancellationToken cancellationToken = default)
@@ -34,6 +36,12 @@ public sealed class FoodsController : ControllerBase
         {
             var pattern = $"%{word}%";
             query = query.Where(f => EF.Functions.ILike(f.Name, pattern, LikeSearch.Escape));
+        }
+
+        // Only foods the user's dietary preferences allow.
+        if (suitable)
+        {
+            query = (await DietaryRules.LoadAsync(_dbContext, User.GetUserId(), cancellationToken)).Filter(query);
         }
 
         var total = await query.CountAsync(cancellationToken);
@@ -50,6 +58,19 @@ public sealed class FoodsController : ControllerBase
             .ToListAsync(cancellationToken);
 
         return Ok(new PagedResponse<FoodResponse>(items, total, limit, offset));
+    }
+
+    // The USDA categories, for choosing which ones to exclude in the dietary preferences.
+    [HttpGet("categories")]
+    public async Task<ActionResult<IReadOnlyList<FoodCategoryResponse>>> Categories(CancellationToken cancellationToken)
+    {
+        var categories = await _dbContext.Foods
+            .GroupBy(f => f.Category)
+            .OrderBy(g => g.Key)
+            .Select(g => new FoodCategoryResponse(g.Key, g.Count()))
+            .ToListAsync(cancellationToken);
+
+        return Ok(categories);
     }
 
     [HttpGet("{id:int}")]

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using MealPlanningService.Data;
+using MealPlanningService.Messaging;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
@@ -14,6 +15,14 @@ var connectionString = builder.Configuration.GetConnectionString("MealPlanning")
 
 builder.Services.AddDbContext<MealPlanningDbContext>(options =>
     options.UseNpgsql(connectionString));
+
+// Plan changes are saved together with their events, and this background service sends them to RabbitMQ.
+var rabbitMq = builder.Configuration.GetSection(RabbitMqOptions.SectionName);
+builder.Services.Configure<RabbitMqOptions>(rabbitMq);
+if (!string.IsNullOrWhiteSpace(rabbitMq["Host"]))
+{
+    builder.Services.AddHostedService<OutboxPublisher>();
+}
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>

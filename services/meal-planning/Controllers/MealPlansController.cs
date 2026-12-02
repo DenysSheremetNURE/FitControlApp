@@ -214,10 +214,21 @@ public sealed class MealPlansController : ControllerBase
             return NotFound();
         }
 
-        var item = await BuildItemAsync(request, cancellationToken);
+        var (item, foods) = await BuildItemAsync(request, cancellationToken);
         if (item is null)
         {
             return ValidationProblem(ModelState);
+        }
+
+        if (!request.IgnorePreferences)
+        {
+            var conflicts = (await DietaryRules.LoadAsync(_dbContext, plan.OwnerUserId, cancellationToken)).Check(foods);
+            if (conflicts.Count > 0)
+            {
+                return UnprocessableEntity(new DietaryConflictResponse(
+                    "Your dietary preferences exclude this. Send ignorePreferences: true to add it anyway.",
+                    conflicts));
+            }
         }
 
         meal.Items.Add(item);
@@ -330,18 +341,21 @@ public sealed class MealPlansController : ControllerBase
         plan.UpdatedAt = DateTimeOffset.UtcNow;
     }
 
-    // Returns null and records a model error when the request is invalid.
-    private async Task<MealItem?> BuildItemAsync(MealItemRequest request, CancellationToken cancellationToken)
+    // Also returns the foods the item is made of, to check them against the dietary preferences.
+    // Returns a null item and records a model error when the request is invalid.
+    private async Task<(MealItem? Item, IReadOnlyList<Food> Foods)> BuildItemAsync(
+        MealItemRequest request,
+        CancellationToken cancellationToken)
     {
         if ((request.RecipeId is null) == (request.FoodId is null))
         {
             ModelState.AddModelError(string.Empty, "Specify exactly one of recipeId and foodId.");
-            return null;
+            return (null, Array.Empty<Food>());
         }
 
         if (!IsAmountAllowed(request.RecipeId is not null, request.Amount))
         {
-            return null;
+            return (null, Array.Empty<Food>());
         }
 
         if (request.RecipeId is { } recipeId)
@@ -354,10 +368,12 @@ public sealed class MealPlansController : ControllerBase
             if (recipe is null)
             {
                 ModelState.AddModelError(nameof(MealItemRequest.RecipeId), $"Unknown recipe id: {recipeId}.");
-                return null;
+                return (null, Array.Empty<Food>());
             }
 
-            return NewItem(recipe.Title, request.Amount, NutritionFacts.ForRecipe(recipe) / recipe.Servings, recipeId, null);
+            return (
+                NewItem(recipe.Title, request.Amount, NutritionFacts.ForRecipe(recipe) / recipe.Servings, recipeId, null),
+                recipe.Ingredients.Select(i => i.Food).ToList());
         }
 
         var food = await _dbContext.Foods.AsNoTracking()
@@ -366,10 +382,10 @@ public sealed class MealPlansController : ControllerBase
         if (food is null)
         {
             ModelState.AddModelError(nameof(MealItemRequest.FoodId), $"Unknown food id: {request.FoodId}.");
-            return null;
+            return (null, Array.Empty<Food>());
         }
 
-        return NewItem(food.Name, request.Amount, NutritionFacts.ForFood(food, 1m), null, food.Id);
+        return (NewItem(food.Name, request.Amount, NutritionFacts.ForFood(food, 1m), null, food.Id), new[] { food });
     }
 
     private bool IsAmountAllowed(bool isRecipe, decimal amount)

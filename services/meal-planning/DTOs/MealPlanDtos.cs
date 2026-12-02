@@ -9,10 +9,12 @@ public record MealPlanRequest([Required] DateOnly? PlanDate);
 
 public record MealRequest([Required] MealType? MealType);
 
+// IgnorePreferences adds the item even when the user's dietary preferences exclude it.
 public record MealItemRequest(
     Guid? RecipeId,
     [Range(1, int.MaxValue)] int? FoodId,
-    [Range(0.01, 100000)] decimal Amount);
+    [Range(0.01, 100000)] decimal Amount,
+    bool IgnorePreferences = false);
 
 public record MealItemAmountRequest([Range(0.01, 100000)] decimal Amount);
 

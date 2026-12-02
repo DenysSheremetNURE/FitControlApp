@@ -18,6 +18,7 @@ public sealed class TestHost
 
     public const int BeetsId = 169145;
     public const int RiceId = 169756;
+    public const int ChickenId = 171077;
 
     private static readonly IServiceProvider Services = new ServiceCollection()
         .AddLogging()
@@ -53,6 +54,16 @@ public sealed class TestHost
                 ProteinPer100G = 7.13m,
                 FatPer100G = 0.66m,
                 CarbsPer100G = 79.95m
+            },
+            new Food
+            {
+                Id = ChickenId,
+                Name = "Chicken, broilers or fryers, breast, meat only, raw",
+                Category = "Poultry Products",
+                KcalPer100G = 120m,
+                ProteinPer100G = 22.5m,
+                FatPer100G = 2.62m,
+                CarbsPer100G = 0m
             });
         db.SaveChanges();
     }
@@ -62,6 +73,10 @@ public sealed class TestHost
     public MealPlansController Plans(Guid userId) => WithUser(new MealPlansController(Db()), userId);
 
     public RecipesController Recipes(Guid userId) => WithUser(new RecipesController(Db()), userId);
+
+    public PreferencesController Preferences(Guid userId) => WithUser(new PreferencesController(Db()), userId);
+
+    public FoodsController Foods(Guid userId) => WithUser(new FoodsController(Db()), userId);
 
     private static T WithUser<T>(T controller, Guid userId) where T : ControllerBase
     {

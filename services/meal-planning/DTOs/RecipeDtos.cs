@@ -31,7 +31,8 @@ public record RecipeResponse(
     DateTimeOffset UpdatedAt,
     IReadOnlyList<RecipeIngredientResponse> Ingredients,
     NutritionFacts Nutrition,
-    NutritionFacts NutritionPerServing);
+    NutritionFacts NutritionPerServing,
+    IReadOnlyList<DietaryConflict> Conflicts);
 
 public record RecipeSummaryResponse(
     Guid Id,
@@ -39,4 +40,5 @@ public record RecipeSummaryResponse(
     string? Description,
     int Servings,
     bool IsMine,
-    NutritionFacts NutritionPerServing);
+    NutritionFacts NutritionPerServing,
+    bool Suitable);

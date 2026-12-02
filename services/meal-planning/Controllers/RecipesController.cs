@@ -25,12 +25,15 @@ public sealed class RecipesController : ControllerBase
     public async Task<ActionResult<PagedResponse<RecipeSummaryResponse>>> Search(
         [FromQuery, MaxLength(100)] string? search,
         [FromQuery] bool mine = false,
+        [FromQuery] bool suitable = false,
         [FromQuery, Range(0, 100000)] decimal? maxKcalPerServing = null,
         [FromQuery, Range(1, 100)] int limit = 20,
         [FromQuery, Range(0, int.MaxValue)] int offset = 0,
         CancellationToken cancellationToken = default)
     {
         var userId = User.GetUserId();
+
+        var rules = await DietaryRules.LoadAsync(_dbContext, userId, cancellationToken);
 
         var query = _dbContext.Recipes.AsNoTracking();
         foreach (var word in LikeSearch.Words(search))
@@ -42,6 +45,12 @@ public sealed class RecipesController : ControllerBase
         if (mine)
         {
             query = query.Where(r => r.OwnerUserId == userId);
+        }
+
+        // Only recipes without ingredients the user's dietary preferences exclude.
+        if (suitable)
+        {
+            query = rules.Filter(query);
         }
 
         if (maxKcalPerServing is { } maxKcal)
@@ -68,7 +77,8 @@ public sealed class RecipesController : ControllerBase
                 r.Description,
                 r.Servings,
                 r.OwnerUserId == userId,
-                (NutritionFacts.ForRecipe(r) / r.Servings).Rounded()))
+                (NutritionFacts.ForRecipe(r) / r.Servings).Rounded(),
+                rules.Check(r.Ingredients.Select(i => i.Food)).Count == 0))
             .ToList();
 
         return Ok(new PagedResponse<RecipeSummaryResponse>(items, total, limit, offset));
@@ -82,7 +92,7 @@ public sealed class RecipesController : ControllerBase
             .ThenInclude(i => i.Food)
             .FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
 
-        return recipe is null ? NotFound() : Ok(ToResponse(recipe));
+        return recipe is null ? NotFound() : Ok(await ToResponseAsync(recipe, cancellationToken));
     }
 
     [HttpPost]
@@ -107,7 +117,7 @@ public sealed class RecipesController : ControllerBase
         _dbContext.Recipes.Add(recipe);
         await _dbContext.SaveChangesAsync(cancellationToken);
 
-        return CreatedAtAction(nameof(GetById), new { id = recipe.Id }, ToResponse(recipe));
+        return CreatedAtAction(nameof(GetById), new { id = recipe.Id }, await ToResponseAsync(recipe, cancellationToken));
     }
 
     [HttpPut("{id:guid}")]
@@ -139,7 +149,7 @@ public sealed class RecipesController : ControllerBase
         Apply(recipe, request, foods, DateTimeOffset.UtcNow);
         await _dbContext.SaveChangesAsync(cancellationToken);
 
-        return Ok(ToResponse(recipe));
+        return Ok(await ToResponseAsync(recipe, cancellationToken));
     }
 
     [HttpDelete("{id:guid}")]
@@ -200,9 +210,11 @@ public sealed class RecipesController : ControllerBase
         }));
     }
 
-    private RecipeResponse ToResponse(Recipe recipe)
+    // Conflicts list the ingredients that the signed-in user's dietary preferences exclude.
+    private async Task<RecipeResponse> ToResponseAsync(Recipe recipe, CancellationToken cancellationToken)
     {
         var total = NutritionFacts.ForRecipe(recipe);
+        var rules = await DietaryRules.LoadAsync(_dbContext, User.GetUserId(), cancellationToken);
 
         return new RecipeResponse(
             recipe.Id,
@@ -221,6 +233,7 @@ public sealed class RecipesController : ControllerBase
                     NutritionFacts.ForFood(i.Food, i.AmountG).Rounded()))
                 .ToList(),
             total.Rounded(),
-            (total / recipe.Servings).Rounded());
+            (total / recipe.Servings).Rounded(),
+            rules.Check(recipe.Ingredients.Select(i => i.Food)));
     }
 }
