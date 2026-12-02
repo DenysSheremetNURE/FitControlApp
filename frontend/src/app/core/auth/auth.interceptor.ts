@@ -10,7 +10,8 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
   const auth = inject(AuthService);
   const router = inject(Router);
 
-  const isAuthCall = Object.values(ApiEndpoints.auth).some(url => request.url.startsWith(url));
+  const { register, login, refresh, logout } = ApiEndpoints.auth;
+  const isAuthCall = [register, login, refresh, logout].some(url => request.url.startsWith(url));
 
   return next(withToken(request, auth.getAccessToken())).pipe(
     catchError((error: HttpErrorResponse) => {

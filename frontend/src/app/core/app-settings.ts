@@ -8,12 +8,15 @@ export const ApiEndpoints = {
     login: `${api}/auth/login`,
     refresh: `${api}/auth/refresh`,
     logout: `${api}/auth/logout`,
+    profile: `${api}/auth/profile`,
+    groups: `${api}/auth/groups`,
   },
   meals: {
     plans: `${api}/meals/plans`,
     foods: `${api}/meals/foods`,
     recipes: `${api}/meals/recipes`,
     preferences: `${api}/meals/preferences`,
+    shoppingList: `${api}/meals/shopping-list`,
   },
   analytics: {
     goal: `${api}/analytics/goals/me`,
@@ -21,5 +24,6 @@ export const ApiEndpoints = {
     statsRange: `${api}/analytics/stats/range`,
     progress: `${api}/analytics/reports/progress`,
     habits: `${api}/analytics/reports/habits`,
+    achievements: `${api}/analytics/achievements`,
   },
 };
