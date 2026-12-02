@@ -5,9 +5,6 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
-    <!-- Run through VSTest like MealPlanningService.Tests: on the .NET 10 SDK, dotnet test cannot mix
-         Microsoft.Testing.Platform (xunit.v3 default) and VSTest projects in one solution. -->
-    <UseMicrosoftTestingPlatformRunner>false</UseMicrosoftTestingPlatformRunner>
   </PropertyGroup>
 
   <ItemGroup>
