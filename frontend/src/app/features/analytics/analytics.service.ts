@@ -51,6 +51,58 @@ export interface PlanAdherenceReport {
   days: PlanDayAdherence[];
 }
 
+export interface DayStats {
+  day: string;
+  calories: number;
+  protein: number;
+  fat: number;
+  carbs: number;
+  meals_count: number;
+}
+
+export interface RangeStats {
+  date_from: string;
+  date_to: string;
+  days_logged: number;
+  total_calories: number;
+  total_protein: number;
+  total_fat: number;
+  total_carbs: number;
+  avg_calories_per_day: number;
+  protein_percent: number;
+  fat_percent: number;
+  carbs_percent: number;
+  days: DayStats[];
+}
+
+export interface ProgressReport {
+  date_from: string;
+  date_to: string;
+  current_goal: number | null;
+  days_logged: number;
+  days_with_goal: number;
+  days_on_target: number;
+  days_over: number;
+  days_under: number;
+  on_target_percent: number | null;
+  avg_calories: number | null;
+  avg_deviation_percent: number | null;
+  current_streak_days: number;
+}
+
+export interface HabitsReport {
+  date_from: string;
+  date_to: string;
+  meals_logged: number;
+  days_logged: number;
+  avg_meals_per_day: number;
+  by_meal_type: { meal_type: string; count: number; avg_calories: number; share_of_calories_percent: number }[];
+  top_foods: { name: string; count: number; total_calories: number }[];
+  breakfast_skipped_days: number;
+  weekday_avg_calories: number | null;
+  weekend_avg_calories: number | null;
+}
+
 // The analytics service builds its reports from meal-plan events it receives via RabbitMQ,
 // so a change made in the meal plan shows up here a second or two later.
 @Injectable({ providedIn: 'root' })
@@ -68,13 +120,22 @@ export class AnalyticsService {
     return this.http.put<Goal>(ApiEndpoints.analytics.goal, { daily_calories: dailyCalories });
   }
 
-  // Report for the last `days` days including today.
+  // All reports below cover the last `days` days including today.
   getPlanAdherence(days: number): Observable<PlanAdherenceReport> {
-    const today = new Date();
-    const params = new HttpParams()
-      .set('date_from', toIsoDate(addDays(today, -(days - 1))))
-      .set('date_to', toIsoDate(today));
-    return this.http.get<PlanAdherenceReport>(ApiEndpoints.analytics.planAdherence, { params });
+    return this.http.get<PlanAdherenceReport>(ApiEndpoints.analytics.planAdherence, { params: periodParams(days) });
+  }
+
+  // Eaten calories and macros per day (eaten plan items, see EVENTS.md).
+  getStats(days: number): Observable<RangeStats> {
+    return this.http.get<RangeStats>(ApiEndpoints.analytics.statsRange, { params: periodParams(days) });
+  }
+
+  getProgress(days: number): Observable<ProgressReport> {
+    return this.http.get<ProgressReport>(ApiEndpoints.analytics.progress, { params: periodParams(days) });
+  }
+
+  getHabits(days: number): Observable<HabitsReport> {
+    return this.http.get<HabitsReport>(ApiEndpoints.analytics.habits, { params: periodParams(days) });
   }
 
   // The report only lists days that have a plan; this fills the gaps with zeros for charts.
@@ -93,6 +154,13 @@ export class AnalyticsService {
       };
     });
   }
+}
+
+function periodParams(days: number): HttpParams {
+  const today = new Date();
+  return new HttpParams()
+    .set('date_from', toIsoDate(addDays(today, -(days - 1))))
+    .set('date_to', toIsoDate(today));
 }
 
 export function goalValue(goal: Goal | null): number | null {

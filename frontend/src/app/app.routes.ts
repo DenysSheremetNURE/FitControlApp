@@ -31,6 +31,14 @@ export const routes: Routes = [
         loadComponent: () => import('./features/meals/meals.component').then(m => m.MealsComponent),
       },
       {
+        path: 'recipes',
+        loadComponent: () => import('./features/recipes/recipes.component').then(m => m.RecipesComponent),
+      },
+      {
+        path: 'settings',
+        loadComponent: () => import('./features/settings/settings.component').then(m => m.SettingsComponent),
+      },
+      {
         path: 'analytics',
         loadComponent: () => import('./features/analytics/analytics.component').then(m => m.AnalyticsComponent),
       },

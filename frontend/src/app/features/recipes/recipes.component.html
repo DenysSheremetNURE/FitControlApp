@@ -1,0 +1,58 @@
+<div class="page-header">
+  <h1>Recipes</h1>
+  <button mat-flat-button (click)="create()">
+    <mat-icon>add</mat-icon>
+    New recipe
+  </button>
+</div>
+
+<div class="toolbar">
+  <mat-form-field appearance="outline" subscriptSizing="dynamic" class="search">
+    <mat-label>Search recipes</mat-label>
+    <mat-icon matPrefix>search</mat-icon>
+    <input matInput [formControl]="search" autocomplete="off" />
+  </mat-form-field>
+  <mat-button-toggle-group [value]="mineOnly()" (change)="setMineOnly($event.value)" hideSingleSelectionIndicator>
+    <mat-button-toggle [value]="false">All</mat-button-toggle>
+    <mat-button-toggle [value]="true">Mine</mat-button-toggle>
+  </mat-button-toggle-group>
+</div>
+
+@if (loading()) {
+  <div class="state-block"><mat-spinner diameter="40" /></div>
+} @else if (error()) {
+  <div class="state-block">
+    <mat-icon>cloud_off</mat-icon>
+    <span>Could not load recipes.</span>
+    <button mat-stroked-button (click)="load()">Retry</button>
+  </div>
+} @else if (items().length === 0) {
+  <div class="state-block">
+    <mat-icon>menu_book</mat-icon>
+    <span>{{ mineOnly() ? 'You have no recipes yet.' : 'No recipes found.' }}</span>
+    <button mat-stroked-button (click)="create()">Create a recipe</button>
+  </div>
+} @else {
+  <div class="grid">
+    @for (recipe of items(); track recipe.id) {
+      <mat-card appearance="outlined" class="recipe" (click)="open(recipe)" tabindex="0" (keydown.enter)="open(recipe)">
+        <div class="recipe-title">{{ recipe.title }}</div>
+        @if (recipe.description) {
+          <div class="muted description">{{ recipe.description }}</div>
+        }
+        <div class="meta">
+          <span><strong>{{ recipe.nutritionPerServing.kcal | number: '1.0-0' }}</strong> kcal / serving</span>
+          <span class="muted">P {{ recipe.nutritionPerServing.proteinG | number: '1.0-0' }} · F {{ recipe.nutritionPerServing.fatG | number: '1.0-0' }} · C {{ recipe.nutritionPerServing.carbsG | number: '1.0-0' }}</span>
+        </div>
+        <div class="tags">
+          @if (recipe.isMine) {
+            <span class="tag mine">Mine</span>
+          }
+          @if (!recipe.suitable) {
+            <span class="tag warn">Conflicts with preferences</span>
+          }
+        </div>
+      </mat-card>
+    }
+  </div>
+}

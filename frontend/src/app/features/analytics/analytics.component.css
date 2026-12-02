@@ -1,3 +1,17 @@
+.tab-body {
+  padding-top: 16px;
+}
+
+.span-2 {
+  grid-column: span 2;
+}
+
+@media (max-width: 900px) {
+  .span-2 {
+    grid-column: 1 / -1;
+  }
+}
+
 .goal-form {
   display: flex;
   gap: 12px;
@@ -9,13 +23,31 @@
   flex: 1;
 }
 
-.skipped {
+.chart-caption {
+  margin: -6px 0 8px;
+}
+
+.totals {
+  text-align: center;
+  margin-top: 8px;
+}
+
+.pair {
+  display: flex;
+  gap: 24px;
+}
+
+.mid-number {
+  font: var(--mat-sys-headline-medium);
+}
+
+.list {
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
-.skipped li {
+.list li {
   display: flex;
   justify-content: space-between;
   gap: 8px;
@@ -23,6 +55,6 @@
   border-bottom: 1px solid var(--mat-sys-outline-variant);
 }
 
-.skipped li:last-child {
+.list li:last-child {
   border-bottom: none;
 }

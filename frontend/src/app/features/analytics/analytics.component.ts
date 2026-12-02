@@ -9,18 +9,23 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { MatTabsModule } from '@angular/material/tabs';
 import { ChartConfiguration } from 'chart.js';
 import { forkJoin } from 'rxjs';
 import { ChartComponent } from '../../shared/chart/chart.component';
-import { parseIsoDate } from '../../shared/date-utils';
+import { addDays, parseIsoDate, toIsoDate } from '../../shared/date-utils';
 import { MealType, MealTypeLabels } from '../meals/meal.models';
-import { AnalyticsService, Goal, PlanAdherenceReport, PlanDayAdherence } from './analytics.service';
+import {
+  AnalyticsService, DayStats, Goal, HabitsReport, PlanAdherenceReport, PlanDayAdherence, ProgressReport, RangeStats,
+} from './analytics.service';
+
+const COLORS = { planned: '#8a9bb8', eaten: '#2563eb', goal: '#d9485f', protein: '#2563eb', fat: '#f59e0b', carbs: '#10b981' };
 
 @Component({
   selector: 'app-analytics',
   imports: [
     DecimalPipe, ReactiveFormsModule, MatCardModule, MatButtonModule, MatButtonToggleModule, MatIconModule,
-    MatFormFieldModule, MatInputModule, MatProgressSpinnerModule, ChartComponent,
+    MatFormFieldModule, MatInputModule, MatProgressSpinnerModule, MatTabsModule, ChartComponent,
   ],
   templateUrl: './analytics.component.html',
   styleUrl: './analytics.component.css',
@@ -30,41 +35,32 @@ export class AnalyticsComponent implements OnInit {
   private readonly snackBar = inject(MatSnackBar);
 
   readonly period = signal(7);
-  readonly report = signal<PlanAdherenceReport | null>(null);
-  readonly days = signal<PlanDayAdherence[]>([]);
-  readonly goal = signal<Goal | null>(null);
   readonly loading = signal(true);
   readonly error = signal(false);
   readonly savingGoal = signal(false);
 
+  readonly report = signal<PlanAdherenceReport | null>(null);
+  readonly days = signal<PlanDayAdherence[]>([]);
+  readonly goal = signal<Goal | null>(null);
+  readonly stats = signal<RangeStats | null>(null);
+  readonly progress = signal<ProgressReport | null>(null);
+  readonly habits = signal<HabitsReport | null>(null);
+
   readonly goalInput = new FormControl<number | null>(null, [Validators.required, Validators.min(1), Validators.max(10000)]);
 
-  readonly caloriesChart = computed<ChartConfiguration>(() => {
+  // ---------- Plan adherence tab ----------
+
+  readonly adherenceChart = computed<ChartConfiguration>(() => {
     const days = this.days();
-    const goal = this.goal()?.daily_calories;
     const datasets: ChartConfiguration['data']['datasets'] = [
-      { label: 'Planned', data: days.map(d => d.planned_calories), tension: 0.3, borderColor: '#8a9bb8', backgroundColor: '#8a9bb8' },
-      { label: 'Eaten', data: days.map(d => d.consumed_calories), tension: 0.3, borderColor: '#2563eb', backgroundColor: '#2563eb' },
+      { label: 'Planned', data: days.map(d => d.planned_calories), tension: 0.3, borderColor: COLORS.planned, backgroundColor: COLORS.planned },
+      { label: 'Eaten', data: days.map(d => d.consumed_calories), tension: 0.3, borderColor: COLORS.eaten, backgroundColor: COLORS.eaten },
     ];
-    if (goal) {
-      datasets.push({ label: 'Goal', data: days.map(() => goal), borderDash: [6, 6], pointRadius: 0, borderColor: '#d9485f', backgroundColor: '#d9485f' });
-    }
+    this.addGoalLine(datasets, days.length);
     return {
       type: 'line',
       data: { labels: days.map(d => this.formatDate(d.day)), datasets },
       options: { scales: { y: { beginAtZero: true } } },
-    };
-  });
-
-  readonly macrosChart = computed<ChartConfiguration>(() => {
-    const r = this.report();
-    return {
-      type: 'doughnut',
-      data: {
-        labels: ['Protein (g)', 'Fat (g)', 'Carbs (g)'],
-        datasets: [{ data: r ? [r.protein.consumed, r.fat.consumed, r.carbs.consumed] : [0, 0, 0] }],
-      },
-      options: { plugins: { legend: { position: 'bottom' } } },
     };
   });
 
@@ -73,20 +69,85 @@ export class AnalyticsComponent implements OnInit {
     return {
       type: 'bar',
       data: {
-        labels: rows.map(r => MealTypeLabels[r.meal_type as MealType] ?? r.meal_type),
+        labels: rows.map(r => this.mealTypeLabel(r.meal_type)),
         datasets: [{ label: 'Eaten, % of planned items', data: rows.map(r => r.completion_percent), borderRadius: 6 }],
       },
-      options: {
-        indexAxis: 'y',
-        plugins: { legend: { display: false } },
-        scales: { x: { beginAtZero: true, max: 100 } },
-      },
+      options: { indexAxis: 'y', plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true, max: 100 } } },
     };
   });
 
-  readonly hasMacros = computed(() => {
-    const r = this.report();
-    return !!r && r.protein.consumed + r.fat.consumed + r.carbs.consumed > 0;
+  // ---------- Nutrition & goal tab ----------
+
+  // stats/range only returns days with data; fill gaps so the chart always shows the whole period.
+  readonly statDays = computed<DayStats[]>(() => {
+    const stats = this.stats();
+    if (!stats) {
+      return [];
+    }
+    const byDay = new Map(stats.days.map(d => [d.day, d]));
+    const end = parseIsoDate(stats.date_to);
+    return Array.from({ length: this.period() }, (_, i) => {
+      const day = toIsoDate(addDays(end, i - (this.period() - 1)));
+      return byDay.get(day) ?? { day, calories: 0, protein: 0, fat: 0, carbs: 0, meals_count: 0 };
+    });
+  });
+
+  readonly caloriesChart = computed<ChartConfiguration>(() => {
+    const days = this.statDays();
+    const datasets: ChartConfiguration['data']['datasets'] = [
+      { type: 'bar', label: 'Eaten', data: days.map(d => d.calories), borderRadius: 6, backgroundColor: COLORS.eaten },
+    ];
+    this.addGoalLine(datasets, days.length);
+    return {
+      type: 'bar',
+      data: { labels: days.map(d => this.formatDate(d.day)), datasets },
+      options: { scales: { y: { beginAtZero: true } } },
+    };
+  });
+
+  readonly macrosByDayChart = computed<ChartConfiguration>(() => {
+    const days = this.statDays();
+    return {
+      type: 'bar',
+      data: {
+        labels: days.map(d => this.formatDate(d.day)),
+        datasets: [
+          { label: 'Protein (g)', data: days.map(d => d.protein), backgroundColor: COLORS.protein },
+          { label: 'Fat (g)', data: days.map(d => d.fat), backgroundColor: COLORS.fat },
+          { label: 'Carbs (g)', data: days.map(d => d.carbs), backgroundColor: COLORS.carbs },
+        ],
+      },
+      options: { scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true } } },
+    };
+  });
+
+  readonly macroShareChart = computed<ChartConfiguration>(() => {
+    const s = this.stats();
+    return {
+      type: 'doughnut',
+      data: {
+        labels: ['Protein', 'Fat', 'Carbs'],
+        datasets: [{
+          data: s ? [s.protein_percent, s.fat_percent, s.carbs_percent] : [0, 0, 0],
+          backgroundColor: [COLORS.protein, COLORS.fat, COLORS.carbs],
+        }],
+      },
+      options: { plugins: { legend: { position: 'bottom' } } },
+    };
+  });
+
+  // ---------- Habits tab ----------
+
+  readonly mealShareChart = computed<ChartConfiguration>(() => {
+    const rows = this.habits()?.by_meal_type ?? [];
+    return {
+      type: 'doughnut',
+      data: {
+        labels: rows.map(r => this.mealTypeLabel(r.meal_type)),
+        datasets: [{ data: rows.map(r => r.share_of_calories_percent) }],
+      },
+      options: { plugins: { legend: { position: 'bottom' } } },
+    };
   });
 
   ngOnInit(): void {
@@ -101,16 +162,23 @@ export class AnalyticsComponent implements OnInit {
   load(): void {
     this.loading.set(true);
     this.error.set(false);
+    const days = this.period();
     forkJoin({
-      report: this.analytics.getPlanAdherence(this.period()),
+      report: this.analytics.getPlanAdherence(days),
       goal: this.analytics.getGoal(),
+      stats: this.analytics.getStats(days),
+      progress: this.analytics.getProgress(days),
+      habits: this.analytics.getHabits(days),
     }).subscribe({
-      next: ({ report, goal }) => {
-        this.report.set(report);
-        this.days.set(AnalyticsService.fillDays(report, this.period()));
-        this.goal.set(goal);
-        if (goal) {
-          this.goalInput.setValue(Math.round(goal.daily_calories));
+      next: result => {
+        this.report.set(result.report);
+        this.days.set(AnalyticsService.fillDays(result.report, days));
+        this.goal.set(result.goal);
+        this.stats.set(result.stats);
+        this.progress.set(result.progress);
+        this.habits.set(result.habits);
+        if (result.goal) {
+          this.goalInput.setValue(Math.round(result.goal.daily_calories));
         }
         this.loading.set(false);
       },
@@ -128,10 +196,10 @@ export class AnalyticsComponent implements OnInit {
     }
     this.savingGoal.set(true);
     this.analytics.setGoal(this.goalInput.value).subscribe({
-      next: goal => {
-        this.goal.set(goal);
+      next: () => {
         this.savingGoal.set(false);
         this.snackBar.open('Daily goal saved', undefined, { duration: 2000 });
+        this.load(); // progress report depends on the goal
       },
       error: () => {
         this.savingGoal.set(false);
@@ -142,5 +210,19 @@ export class AnalyticsComponent implements OnInit {
 
   formatDate(date: string): string {
     return parseIsoDate(date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  }
+
+  mealTypeLabel(type: string): string {
+    return MealTypeLabels[type as MealType] ?? type;
+  }
+
+  private addGoalLine(datasets: ChartConfiguration['data']['datasets'], length: number): void {
+    const goal = this.goal()?.daily_calories;
+    if (goal) {
+      datasets.push({
+        type: 'line', label: 'Goal', data: Array(length).fill(goal),
+        borderDash: [6, 6], pointRadius: 0, borderColor: COLORS.goal, backgroundColor: COLORS.goal,
+      } as never);
+    }
   }
 }
