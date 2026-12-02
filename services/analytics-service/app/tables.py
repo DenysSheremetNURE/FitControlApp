@@ -19,6 +19,7 @@ class MealEntry(Base):
     protein: Mapped[float] = mapped_column(Float)
     fat: Mapped[float] = mapped_column(Float)
     carbs: Mapped[float] = mapped_column(Float)
+    plan_id: Mapped[str | None] = mapped_column(String(64), index=True)
 
 class DailyStat(Base):
     __tablename__ = "an_daily_stats"
