@@ -21,9 +21,18 @@ services:
       Jwt__Audience: ${JWT_AUDIENCE}
       ReverseProxy__Clusters__auth__Destinations__d1__Address: http://auth-service:8080/
       ReverseProxy__Clusters__meals__Destinations__d1__Address: http://meal-planning-api:8080/
+      ReverseProxy__Clusters__analytics__Destinations__d1__Address: http://analytics-service:8000/
+      ReverseProxy__Clusters__frontend__Destinations__d1__Address: http://frontend:80/
     ports:
       - "${GATEWAY_PORT:-8080}:8080"
-    depends_on: [auth-service]
+    depends_on: [auth-service, meal-planning-api, analytics-service, frontend]
+    networks: [fitcontrol-net]
+
+  # --- Frontend (Angular build served by nginx; reachable only through the gateway) ---
+  frontend:
+    build:
+      context: ./frontend
+    restart: unless-stopped
     networks: [fitcontrol-net]
 
   # --- Auth service (ASP.NET) ---
@@ -114,7 +123,7 @@ services:
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-fitcontrol}:${RABBITMQ_PASSWORD}@rabbitmq:5672/
       JWT_ISSUER: ${JWT_ISSUER}
       JWT_AUDIENCE: ${JWT_AUDIENCE}
-      JWKS_URL: ${JWKS_URL} # variable name to be confirmed with the service owner
+      JWKS_URL: ${JWKS_URL}
     ports:
       - "${ANALYTICS_PORT:-8000}:8000" # dev only
     depends_on:

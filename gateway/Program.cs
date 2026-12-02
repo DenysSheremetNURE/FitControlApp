@@ -31,8 +31,9 @@ builder.Services.AddAuthorizationBuilder()
 
 var app = builder.Build();
 
-app.UseDefaultFiles();//
-app.UseStaticFiles();//
+// Auth playground lives at /playground/. The root path belongs to the Angular frontend (catch-all route).
+app.UseDefaultFiles();
+app.UseStaticFiles();
 
 app.MapHealthChecks("/health");
 
