@@ -1,0 +1,55 @@
+<h2 mat-dialog-title>Add to plan · {{ data.date }}</h2>
+
+<mat-dialog-content>
+  <div class="form">
+    <mat-form-field appearance="outline">
+      <mat-label>Meal</mat-label>
+      <mat-select [(ngModel)]="mealType">
+        @for (type of mealTypes; track type) {
+          <mat-option [value]="type">{{ labels[type] }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+
+    <mat-button-toggle-group [value]="source()" (change)="setSource($event.value)" hideSingleSelectionIndicator class="source">
+      <mat-button-toggle value="food">Food</mat-button-toggle>
+      <mat-button-toggle value="recipe">Recipe</mat-button-toggle>
+    </mat-button-toggle-group>
+
+    <mat-form-field appearance="outline" class="full">
+      <mat-label>{{ source() === 'food' ? 'Search food (e.g. chicken breast)' : 'Search recipe' }}</mat-label>
+      <input matInput [formControl]="search" [matAutocomplete]="auto" autocomplete="off" />
+      <mat-autocomplete #auto="matAutocomplete" (optionSelected)="onSelected($event)">
+        @for (option of options(); track $index) {
+          <mat-option [value]="option">
+            <div class="option-name">{{ optionLabel(option) }}</div>
+            <div class="option-hint">{{ optionHint(option) }}</div>
+          </mat-option>
+        }
+      </mat-autocomplete>
+      @if (searching()) {
+        <mat-hint>Searching…</mat-hint>
+      } @else if (search.value.length >= 2 && !selected() && options().length === 0) {
+        <mat-hint>Nothing found</mat-hint>
+      }
+    </mat-form-field>
+
+    <mat-form-field appearance="outline">
+      <mat-label>Amount ({{ unit() }})</mat-label>
+      <input matInput type="number" [formControl]="amount" min="0" />
+    </mat-form-field>
+
+    <div class="preview">
+      @if (preview() !== null) {
+        <span class="kcal">{{ preview() }}</span> kcal
+      } @else {
+        <span class="muted">Pick an item from the list</span>
+      }
+    </div>
+  </div>
+</mat-dialog-content>
+
+<mat-dialog-actions align="end">
+  <button mat-button mat-dialog-close>Cancel</button>
+  <button mat-flat-button (click)="save()" [disabled]="!selected()">Add</button>
+</mat-dialog-actions>

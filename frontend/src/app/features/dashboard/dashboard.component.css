@@ -1,0 +1,30 @@
+.goal-bar {
+  margin-top: 16px;
+}
+
+.goal-link {
+  margin-top: 8px;
+  margin-left: -12px;
+}
+
+.meal-type {
+  font: var(--mat-sys-label-large);
+  color: var(--mat-sys-primary);
+  margin-top: 8px;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.item.done mat-checkbox {
+  text-decoration: line-through;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.kcal {
+  white-space: nowrap;
+}

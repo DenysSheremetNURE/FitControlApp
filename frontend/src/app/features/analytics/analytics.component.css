@@ -1,0 +1,28 @@
+.goal-form {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.goal-form mat-form-field {
+  flex: 1;
+}
+
+.skipped {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.skipped li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+}
+
+.skipped li:last-child {
+  border-bottom: none;
+}

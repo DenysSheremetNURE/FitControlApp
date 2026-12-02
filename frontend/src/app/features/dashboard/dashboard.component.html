@@ -1,0 +1,62 @@
+<div class="page-header">
+  <h1>Dashboard</h1>
+  <a mat-flat-button routerLink="/meals">
+    <mat-icon>restaurant_menu</mat-icon>
+    Open meal plan
+  </a>
+</div>
+
+@if (loading()) {
+  <div class="state-block"><mat-spinner diameter="40" /></div>
+} @else if (error()) {
+  <div class="state-block">
+    <mat-icon>cloud_off</mat-icon>
+    <span>Could not load your data.</span>
+    <button mat-stroked-button (click)="load(true)">Retry</button>
+  </div>
+} @else {
+  <div class="card-grid">
+    <mat-card appearance="outlined">
+      <h2 class="card-title">Eaten today</h2>
+      <div class="big-number">{{ eaten() }}</div>
+      @if (goal()) {
+        <div class="muted">of {{ target() }} kcal daily goal · {{ planned() }} kcal planned</div>
+      } @else {
+        <div class="muted">of {{ planned() }} kcal planned</div>
+      }
+      <mat-progress-bar mode="determinate" [value]="progress()" class="goal-bar" />
+      @if (!goal() && !analyticsDown()) {
+        <a mat-button routerLink="/analytics" class="goal-link">Set a daily goal</a>
+      }
+    </mat-card>
+
+    <mat-card appearance="outlined">
+      <h2 class="card-title">Today's plan</h2>
+      @if (todayMeals().length === 0) {
+        <p class="muted">Nothing planned for today yet.</p>
+        <a mat-stroked-button routerLink="/meals">Plan today</a>
+      } @else {
+        @for (meal of todayMeals(); track meal.id) {
+          <div class="meal-type">{{ labels[meal.mealType] }}</div>
+          @for (item of meal.items; track item.id) {
+            <div class="item" [class.done]="item.consumed">
+              <mat-checkbox [checked]="item.consumed" (change)="toggleConsumed(meal, item, $event.checked)">
+                {{ item.name }}
+              </mat-checkbox>
+              <span class="muted kcal">{{ item.nutrition.kcal | number: '1.0-0' }} kcal</span>
+            </div>
+          }
+        }
+      }
+    </mat-card>
+
+    <mat-card appearance="outlined" class="wide">
+      <h2 class="card-title">Last 7 days: planned vs eaten</h2>
+      @if (analyticsDown()) {
+        <p class="muted">Analytics service is not available right now.</p>
+      } @else {
+        <app-chart [config]="weekChart()" [height]="240" />
+      }
+    </mat-card>
+  </div>
+}

@@ -1,0 +1,70 @@
+<div class="page-header">
+  <h1>Meal plan</h1>
+  <div class="week-nav">
+    <button mat-icon-button (click)="changeWeek(-1)" aria-label="Previous week">
+      <mat-icon>chevron_left</mat-icon>
+    </button>
+    <span class="week-label">{{ weekLabel() }}</span>
+    <button mat-icon-button (click)="changeWeek(1)" aria-label="Next week">
+      <mat-icon>chevron_right</mat-icon>
+    </button>
+  </div>
+</div>
+
+@if (loading()) {
+  <div class="state-block"><mat-spinner diameter="40" /></div>
+} @else if (error()) {
+  <div class="state-block">
+    <mat-icon>cloud_off</mat-icon>
+    <span>Could not load the meal plan.</span>
+    <button mat-stroked-button (click)="load()">Retry</button>
+  </div>
+} @else {
+  <div class="days">
+    @for (day of days(); track day.date) {
+      <mat-card appearance="outlined" class="day" [class.today]="day.isToday">
+        <div class="day-header">
+          <div>
+            <div class="day-label">{{ day.label }}</div>
+            @if (day.plan) {
+              <div class="muted">
+                {{ day.plan.consumed.kcal | number: '1.0-0' }} / {{ day.plan.planned.kcal | number: '1.0-0' }} kcal eaten
+              </div>
+            } @else {
+              <div class="muted">No plan</div>
+            }
+          </div>
+          <button mat-icon-button (click)="openAdd(day.date)" aria-label="Add to plan">
+            <mat-icon>add</mat-icon>
+          </button>
+        </div>
+
+        @for (meal of day.meals; track meal.id) {
+          <div class="meal">
+            <div class="meal-header">
+              <span class="meal-type">{{ labels[meal.mealType] }}</span>
+              <span class="muted small">{{ meal.planned.kcal | number: '1.0-0' }} kcal</span>
+            </div>
+            @for (item of meal.items; track item.id) {
+              <div class="item" [class.done]="item.consumed">
+                <mat-checkbox
+                  [checked]="item.consumed"
+                  (change)="toggleConsumed(day.plan!, meal, item, $event.checked)"
+                  aria-label="Eaten" />
+                <button class="item-body" (click)="openEdit(day.plan!, meal, item)">
+                  <span class="item-name">{{ item.name }}</span>
+                  <span class="muted small">
+                    {{ item.amount | number: '1.0-1' }} {{ item.unit === 'g' ? 'g' : 'serv.' }} ·
+                    {{ item.nutrition.kcal | number: '1.0-0' }} kcal
+                  </span>
+                </button>
+              </div>
+            }
+          </div>
+        } @empty {
+          <p class="muted empty">Nothing planned</p>
+        }
+      </mat-card>
+    }
+  </div>
+}

@@ -1,0 +1,56 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+.topbar {
+  background: var(--mat-sys-surface-container);
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+  position: relative;
+  z-index: 2;
+}
+
+.logo {
+  font: var(--mat-sys-title-large);
+  color: var(--mat-sys-primary);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.email {
+  margin-left: 6px;
+}
+
+@media (max-width: 800px) {
+  .email {
+    display: none;
+  }
+}
+
+.container {
+  flex: 1;
+}
+
+.sidenav {
+  width: 220px;
+  border-right: 1px solid var(--mat-sys-outline-variant);
+}
+
+.active {
+  background: var(--mat-sys-secondary-container);
+}
+
+.content {
+  padding: 24px;
+  box-sizing: border-box;
+  background: var(--mat-sys-surface-container-lowest);
+}
+
+@media (max-width: 800px) {
+  .content {
+    padding: 16px;
+  }
+}

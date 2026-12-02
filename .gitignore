@@ -251,3 +251,10 @@ DocProject/Help/
 *.rptproj.bak
 *.publishsettings
 *.refresh
+# RSA keys of the auth service (private key must never be committed)
+Keys/
+*.pem
+
+# Frontend
+node_modules/
+.angular/
