@@ -1,0 +1,119 @@
+# Auth service: users, profiles, groups; issues RS256 tokens and publishes the public key (JWKS).
+apiVersion: v1
+kind: Service
+metadata:
+  name: auth-service
+  labels: { app: auth-service, part-of: auth }
+spec:
+  selector: { app: auth-service }
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: auth-service
+  labels: { app: auth-service, part-of: auth }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: auth-service }
+  template:
+    metadata:
+      labels: { app: auth-service, part-of: auth }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
+      initContainers:
+        - name: wait-for-db
+          image: postgres:16-alpine
+          command: ["sh", "-c", "until pg_isready -h auth-db -p 5432; do echo waiting for auth-db; sleep 2; done"]
+          securityContext:
+            runAsUser: 70
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+      containers:
+        - name: api
+          image: fitcontrol/auth-service:dev
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: AUTH_DB_NAME
+              valueFrom: { configMapKeyRef: { name: fitcontrol-config, key: AUTH_DB_NAME } }
+            - name: AUTH_DB_USER
+              valueFrom: { configMapKeyRef: { name: fitcontrol-config, key: AUTH_DB_USER } }
+            - name: AUTH_DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: fitcontrol-secrets, key: AUTH_DB_PASSWORD } }
+            - name: ConnectionStrings__DefaultConnection
+              value: Host=auth-db;Port=5432;Database=$(AUTH_DB_NAME);Username=$(AUTH_DB_USER);Password=$(AUTH_DB_PASSWORD)
+            - name: Jwt__Issuer
+              valueFrom: { configMapKeyRef: { name: fitcontrol-config, key: JWT_ISSUER } }
+            - name: Jwt__Audience
+              valueFrom: { configMapKeyRef: { name: fitcontrol-config, key: JWT_AUDIENCE } }
+            - name: RsaKeys__KeysPath
+              value: /run/keys
+            - name: Database__MigrateOnStartup
+              value: "true"
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            tcpSocket: { port: http }
+            initialDelaySeconds: 20
+            periodSeconds: 15
+          resources:
+            requests: { cpu: 100m, memory: 192Mi }
+            limits: { cpu: "1", memory: 512Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - name: rsa-keys
+              mountPath: /run/keys
+              readOnly: true
+      volumes:
+        # private_key.pem and public_key.pem, created from services/auth/Keys (see README.md).
+        - name: rsa-keys
+          secret:
+            secretName: auth-rsa-keys
+---
+# Tokens and keys are requested by the gateway and by the services that check tokens.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: auth-service
+spec:
+  podSelector:
+    matchLabels: { app: auth-service }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app: gateway }
+        - podSelector:
+            matchLabels: { app: meal-planning-api }
+        - podSelector:
+            matchLabels: { app: analytics-service }
+      ports:
+        - port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: auth-db
+spec:
+  podSelector:
+    matchLabels: { app: auth-db }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app: auth-service }
+      ports:
+        - port: 5432

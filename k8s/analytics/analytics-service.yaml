@@ -1,0 +1,111 @@
+# Analytics service: consumes meal plan events from RabbitMQ and builds reports and statistics.
+apiVersion: v1
+kind: Service
+metadata:
+  name: analytics-service
+  labels: { app: analytics-service, part-of: analytics }
+spec:
+  selector: { app: analytics-service }
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: analytics-service
+  labels: { app: analytics-service, part-of: analytics }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: analytics-service }
+  template:
+    metadata:
+      labels: { app: analytics-service, part-of: analytics }
+    spec:
+      initContainers:
+        # The service connects to the database and the broker on startup, so wait for both.
+        - name: wait-for-deps
+          image: postgres:16-alpine
+          command:
+            - sh
+            - -c
+            - |
+              until pg_isready -h analytics-db -p 5432; do echo waiting for analytics-db; sleep 2; done
+              until nc -z rabbitmq 5672; do echo waiting for rabbitmq; sleep 2; done
+          securityContext:
+            runAsUser: 70
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+      containers:
+        - name: api
+          image: fitcontrol/analytics-service:dev
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: ANALYTICS_DB_NAME
+              valueFrom: { configMapKeyRef: { name: fitcontrol-config, key: ANALYTICS_DB_NAME } }
+            - name: ANALYTICS_DB_USER
+              valueFrom: { configMapKeyRef: { name: fitcontrol-config, key: ANALYTICS_DB_USER } }
+            - name: ANALYTICS_DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: fitcontrol-secrets, key: ANALYTICS_DB_PASSWORD } }
+            - name: RABBITMQ_USER
+              valueFrom: { configMapKeyRef: { name: fitcontrol-config, key: RABBITMQ_USER } }
+            - name: RABBITMQ_PASSWORD
+              valueFrom: { secretKeyRef: { name: fitcontrol-secrets, key: RABBITMQ_PASSWORD } }
+            - name: DATABASE_URL
+              value: postgresql://$(ANALYTICS_DB_USER):$(ANALYTICS_DB_PASSWORD)@analytics-db:5432/$(ANALYTICS_DB_NAME)
+            - name: RABBITMQ_URL
+              value: amqp://$(RABBITMQ_USER):$(RABBITMQ_PASSWORD)@rabbitmq:5672/
+            - name: JWT_ISSUER
+              valueFrom: { configMapKeyRef: { name: fitcontrol-config, key: JWT_ISSUER } }
+            - name: JWT_AUDIENCE
+              valueFrom: { configMapKeyRef: { name: fitcontrol-config, key: JWT_AUDIENCE } }
+            - name: JWKS_URL
+              valueFrom: { configMapKeyRef: { name: fitcontrol-config, key: JWKS_URL } }
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            tcpSocket: { port: http }
+            initialDelaySeconds: 15
+            periodSeconds: 15
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { cpu: 500m, memory: 384Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: analytics-service
+spec:
+  podSelector:
+    matchLabels: { app: analytics-service }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app: gateway }
+      ports:
+        - port: 8000
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: analytics-db
+spec:
+  podSelector:
+    matchLabels: { app: analytics-db }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app: analytics-service }
+      ports:
+        - port: 5432

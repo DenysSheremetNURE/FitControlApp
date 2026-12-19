@@ -18,6 +18,8 @@ cp .env.blueprint .env                 # replace every change_me
 docker compose -f docker-compose.blueprint.yml --env-file .env up --build
 ```
 
+To run the same stack on Kubernetes (minikube or k3s), see [k8s/README.md](k8s/README.md).
+
 Open http://localhost:8080. The gateway is the only entry point:
 
 | Path | Goes to |

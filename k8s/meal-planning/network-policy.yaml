@@ -1,0 +1,31 @@
+# Secure by design: the database accepts connections only from the meal planning service,
+# and the service accepts requests only from the gateway. Same as the separate Docker networks in compose.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: meal-planning-db
+spec:
+  podSelector:
+    matchLabels: { app: meal-planning-db }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app: meal-planning-api }
+      ports:
+        - port: 5432
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: meal-planning-api
+spec:
+  podSelector:
+    matchLabels: { app: meal-planning-api }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app: gateway }
+      ports:
+        - port: 8080

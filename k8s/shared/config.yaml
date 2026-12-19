@@ -1,0 +1,17 @@
+# Settings shared by the services. Passwords are not here: they come from the fitcontrol-secrets Secret.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fitcontrol-config
+data:
+  JWT_ISSUER: authservice
+  JWT_AUDIENCE: authservice-api
+  AUTH_METADATA_URL: http://auth-service:8080/.well-known/openid-configuration
+  JWKS_URL: http://auth-service:8080/.well-known/jwks.json
+  RABBITMQ_USER: fitcontrol
+  AUTH_DB_NAME: auth_db
+  AUTH_DB_USER: postgres
+  MEALPLANNING_DB_NAME: meal_planning
+  MEALPLANNING_DB_USER: meal_planning
+  ANALYTICS_DB_NAME: analytics_db
+  ANALYTICS_DB_USER: analytics_user

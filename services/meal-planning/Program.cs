@@ -4,6 +4,7 @@ using MealPlanningService.Data;
 using MealPlanningService.Messaging;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
@@ -81,8 +82,21 @@ if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
 {
     using var scope = app.Services.CreateScope();
     var dbContext = scope.ServiceProvider.GetRequiredService<MealPlanningDbContext>();
-    dbContext.Database.Migrate();
-    await FoodSeeder.SeedAsync(dbContext, app.Logger);
+
+    // Several replicas can start at once. A session lock lets only one of them migrate and seed at a time;
+    // the others wait, then find the work already done.
+    await dbContext.Database.OpenConnectionAsync();
+    await dbContext.Database.ExecuteSqlRawAsync("SELECT pg_advisory_lock(7313001)");
+    try
+    {
+        await dbContext.Database.MigrateAsync();
+        await FoodSeeder.SeedAsync(dbContext, app.Logger);
+    }
+    finally
+    {
+        await dbContext.Database.ExecuteSqlRawAsync("SELECT pg_advisory_unlock(7313001)");
+        await dbContext.Database.CloseConnectionAsync();
+    }
 }
 
 if (app.Environment.IsDevelopment())
@@ -95,6 +109,8 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapHealthChecks("/health").AllowAnonymous();
+// Liveness: the process answers. It does not check the database, so a database outage does not restart the pod.
+app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
 app.MapControllers();
 
 app.Run();

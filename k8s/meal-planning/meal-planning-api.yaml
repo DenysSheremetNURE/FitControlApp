@@ -1,0 +1,106 @@
+# Meal planning service: plans, recipes, foods, dietary preferences.
+# Plan changes go to the outbox table and are sent to RabbitMQ by a background publisher.
+apiVersion: v1
+kind: Service
+metadata:
+  name: meal-planning-api
+  labels: { app: meal-planning-api, part-of: meal-planning }
+spec:
+  selector: { app: meal-planning-api }
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: meal-planning-api
+  labels: { app: meal-planning-api, part-of: meal-planning }
+spec:
+  # Two replicas: migrations and seeding run under a database lock, and each replica
+  # takes its own batch of outbox events, so they can run side by side.
+  replicas: 2
+  selector:
+    matchLabels: { app: meal-planning-api }
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  template:
+    metadata:
+      labels: { app: meal-planning-api, part-of: meal-planning }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
+      initContainers:
+        # Wait for the database, so the service does not crash and restart while PostgreSQL starts.
+        - name: wait-for-db
+          image: postgres:16-alpine
+          command: ["sh", "-c", "until pg_isready -h meal-planning-db -p 5432; do echo waiting for meal-planning-db; sleep 2; done"]
+          securityContext:
+            runAsUser: 70 # postgres user of the alpine image
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+      containers:
+        - name: api
+          image: fitcontrol/meal-planning-api:dev
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: MEALPLANNING_DB_NAME
+              valueFrom: { configMapKeyRef: { name: fitcontrol-config, key: MEALPLANNING_DB_NAME } }
+            - name: MEALPLANNING_DB_USER
+              valueFrom: { configMapKeyRef: { name: fitcontrol-config, key: MEALPLANNING_DB_USER } }
+            - name: MEALPLANNING_DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: fitcontrol-secrets, key: MEALPLANNING_DB_PASSWORD } }
+            - name: ConnectionStrings__MealPlanning
+              value: Host=meal-planning-db;Port=5432;Database=$(MEALPLANNING_DB_NAME);Username=$(MEALPLANNING_DB_USER);Password=$(MEALPLANNING_DB_PASSWORD)
+            - name: Database__MigrateOnStartup
+              value: "true"
+            - name: RabbitMq__Host
+              value: rabbitmq
+            - name: RabbitMq__Port
+              value: "5672"
+            - name: RabbitMq__User
+              valueFrom: { configMapKeyRef: { name: fitcontrol-config, key: RABBITMQ_USER } }
+            - name: RabbitMq__Password
+              valueFrom: { secretKeyRef: { name: fitcontrol-secrets, key: RABBITMQ_PASSWORD } }
+            - name: Jwt__MetadataAddress
+              valueFrom: { configMapKeyRef: { name: fitcontrol-config, key: AUTH_METADATA_URL } }
+            - name: Jwt__RequireHttpsMetadata
+              value: "false"
+            - name: Jwt__Issuer
+              valueFrom: { configMapKeyRef: { name: fitcontrol-config, key: JWT_ISSUER } }
+            - name: Jwt__Audience
+              valueFrom: { configMapKeyRef: { name: fitcontrol-config, key: JWT_AUDIENCE } }
+          # Startup (migrations, seeding 7 793 foods) can take a while on the first run.
+          startupProbe:
+            httpGet: { path: /health/live, port: http }
+            periodSeconds: 3
+            failureThreshold: 60
+          # Ready only when the database answers; until then the Service sends it no requests.
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 3
+          # Restart only if the process itself hangs, not when the database is down.
+          livenessProbe:
+            httpGet: { path: /health/live, port: http }
+            periodSeconds: 15
+            timeoutSeconds: 3
+          resources:
+            requests: { cpu: 100m, memory: 192Mi }
+            limits: { cpu: "1", memory: 512Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

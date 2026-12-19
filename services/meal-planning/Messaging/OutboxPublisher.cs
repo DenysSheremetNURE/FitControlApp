@@ -10,6 +10,8 @@ namespace MealPlanningService.Messaging;
 // Sends saved events to RabbitMQ in the order they were made and marks each one as sent after the broker confirms it.
 // If the broker is down, or no queue is bound to receive an event yet, the event stays in the outbox and is retried.
 // So an event can be delivered twice but is never lost; consumers ignore events with a version they already have.
+// Replicas send their batches in parallel, so a later version of a plan can arrive first; the consumer then
+// ignores the earlier one, and the stored state is still the latest.
 public sealed class OutboxPublisher : BackgroundService
 {
     private const int BatchSize = 50;
@@ -95,10 +97,18 @@ public sealed class OutboxPublisher : BackgroundService
         using var scope = _scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MealPlanningDbContext>();
 
+        // With several replicas each one locks its own batch and skips rows another replica holds,
+        // so an event is not sent by two replicas at once. The lock lasts until the batch is committed.
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
         var messages = await db.OutboxMessages
-            .Where(m => m.PublishedAt == null)
-            .OrderBy(m => m.Id)
-            .Take(BatchSize)
+            .FromSql($"""
+                SELECT * FROM "OutboxMessages"
+                WHERE "PublishedAt" IS NULL
+                ORDER BY "Id"
+                LIMIT {BatchSize}
+                FOR UPDATE SKIP LOCKED
+                """)
             .ToListAsync(cancellationToken);
 
         foreach (var message in messages)
@@ -127,6 +137,7 @@ public sealed class OutboxPublisher : BackgroundService
             _logger.LogInformation("Published {EventType} #{Id}.", message.EventType, message.Id);
         }
 
+        await transaction.CommitAsync(cancellationToken);
         return messages.Count;
     }
 }

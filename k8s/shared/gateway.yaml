@@ -1,0 +1,68 @@
+# API gateway (YARP): the only entry point from outside the cluster.
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway
+  labels: { app: gateway }
+spec:
+  type: NodePort
+  selector: { app: gateway }
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      nodePort: 30080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gateway
+  labels: { app: gateway }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: gateway }
+  template:
+    metadata:
+      labels: { app: gateway }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: gateway
+          image: fitcontrol/gateway:dev
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: Jwt__MetadataAddress
+              valueFrom: { configMapKeyRef: { name: fitcontrol-config, key: AUTH_METADATA_URL } }
+            - name: Jwt__RequireHttpsMetadata
+              value: "false"
+            - name: Jwt__Issuer
+              valueFrom: { configMapKeyRef: { name: fitcontrol-config, key: JWT_ISSUER } }
+            - name: Jwt__Audience
+              valueFrom: { configMapKeyRef: { name: fitcontrol-config, key: JWT_AUDIENCE } }
+            - name: ReverseProxy__Clusters__auth__Destinations__d1__Address
+              value: http://auth-service:8080/
+            - name: ReverseProxy__Clusters__meals__Destinations__d1__Address
+              value: http://meal-planning-api:8080/
+            - name: ReverseProxy__Clusters__analytics__Destinations__d1__Address
+              value: http://analytics-service:8000/
+            - name: ReverseProxy__Clusters__frontend__Destinations__d1__Address
+              value: http://frontend:80/
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { cpu: 500m, memory: 384Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }

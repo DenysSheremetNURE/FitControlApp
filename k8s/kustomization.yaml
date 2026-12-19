@@ -1,0 +1,11 @@
+# Whole FitControl stack. Deploy with: kubectl apply -k k8s
+# Secrets are not here: create them from .env and the RSA keys first (see README.md).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: fitcontrol
+resources:
+  - namespace.yaml
+  - shared
+  - auth
+  - meal-planning
+  - analytics

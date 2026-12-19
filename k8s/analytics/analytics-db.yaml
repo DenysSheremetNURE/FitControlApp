@@ -1,0 +1,65 @@
+# PostgreSQL for the analytics service. Only analytics-service may connect (see analytics-service.yaml).
+apiVersion: v1
+kind: Service
+metadata:
+  name: analytics-db
+  labels: { app: analytics-db, part-of: analytics }
+spec:
+  clusterIP: None # headless: a stable DNS name for the StatefulSet pod
+  selector: { app: analytics-db }
+  ports:
+    - name: postgres
+      port: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: analytics-db
+  labels: { app: analytics-db, part-of: analytics }
+spec:
+  serviceName: analytics-db
+  replicas: 1
+  selector:
+    matchLabels: { app: analytics-db }
+  template:
+    metadata:
+      labels: { app: analytics-db, part-of: analytics }
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            - name: POSTGRES_DB
+              valueFrom: { configMapKeyRef: { name: fitcontrol-config, key: ANALYTICS_DB_NAME } }
+            - name: POSTGRES_USER
+              valueFrom: { configMapKeyRef: { name: fitcontrol-config, key: ANALYTICS_DB_USER } }
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: fitcontrol-secrets, key: ANALYTICS_DB_PASSWORD } }
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+            periodSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { cpu: 500m, memory: 512Mi }
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 1Gi
