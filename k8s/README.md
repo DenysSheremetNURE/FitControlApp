@@ -30,32 +30,41 @@ NetworkPolicies need a network plugin that enforces them: Calico on minikube (be
 
 ## Run on minikube
 
-From the repository root, with `.env` and `services/auth/Keys/*.pem` in place (see the main README).
+Docker builds the images, Kubernetes runs them. The link between the two is the image name:
+`image: fitcontrol/<name>:dev` is the same in `docker-compose.blueprint.yml` and in the manifests.
+
+You need Docker, `minikube`, `kubectl`, and from the main README: `.env` and `services/auth/Keys/*.pem`.
+Run everything from the repository root. The commands work in both PowerShell and bash.
 
 ```bash
 # 1. Cluster (separate profile, Calico for NetworkPolicies)
 minikube start -p fitcontrol --driver=docker --cni=calico --memory=6g --cpus=4
 
-# 2. Images: build them and load them into the cluster
-for s in auth-service:services/auth meal-planning-api:services/meal-planning \
-         analytics-service:services/analytics-service gateway:gateway frontend:frontend; do
-  docker build -t fitcontrol/${s%%:*}:dev ${s#*:}
-  minikube -p fitcontrol image load fitcontrol/${s%%:*}:dev
-done
+# 2. Build all images and load them into the cluster
+docker compose -f docker-compose.blueprint.yml build
+minikube -p fitcontrol image load fitcontrol/auth-service:dev fitcontrol/meal-planning-api:dev fitcontrol/analytics-service:dev fitcontrol/gateway:dev fitcontrol/frontend:dev
 
 # 3. Namespace and secrets (never committed: they are made from local files)
 kubectl apply -f k8s/namespace.yaml
 kubectl -n fitcontrol create secret generic fitcontrol-secrets --from-env-file=.env
-kubectl -n fitcontrol create secret generic auth-rsa-keys \
-  --from-file=services/auth/Keys/private_key.pem --from-file=services/auth/Keys/public_key.pem
+kubectl -n fitcontrol create secret generic auth-rsa-keys --from-file=services/auth/Keys/private_key.pem --from-file=services/auth/Keys/public_key.pem
 
 # 4. Everything else
 kubectl apply -k k8s
 kubectl -n fitcontrol wait --for=condition=Ready pod --all --timeout=300s
 ```
 
-On k3s, import the images instead of step 2's `minikube image load`:
+On k3s, import the images instead of `minikube image load`:
 `docker save fitcontrol/<name>:dev | sudo k3s ctr images import -`.
+
+## Stop and start again
+
+The images, secrets and data stay in the cluster, so steps 2-4 are not needed again.
+
+```bash
+minikube stop -p fitcontrol
+minikube start -p fitcontrol
+```
 
 ## Open it
 
@@ -64,7 +73,20 @@ kubectl -n fitcontrol port-forward svc/gateway 8080:8080     # app: http://local
 kubectl -n fitcontrol port-forward svc/rabbitmq 15672:15672  # RabbitMQ UI: http://localhost:15672
 ```
 
-On k3s or a Linux host the gateway is also reachable at `http://<node-ip>:30080`.
+On k3s or a Linux host the gateway also answers at `http://<node-ip>:30080`, but browsers do not keep the
+`Secure` refresh cookie over plain http there, so the session is lost on page reload. Use `localhost` for the app.
+
+## After a code change
+
+`kubectl apply` alone changes nothing, because the manifests are the same. Rebuild the image, load it and restart the pods:
+
+```bash
+docker compose -f docker-compose.blueprint.yml build gateway
+minikube -p fitcontrol image load fitcontrol/gateway:dev
+kubectl -n fitcontrol rollout restart deploy/gateway
+```
+
+After a change in the manifests only, `kubectl apply -k k8s` is enough.
 
 ## Useful commands
 
@@ -76,8 +98,6 @@ kubectl -n fitcontrol scale deploy/meal-planning-api --replicas=3
 kubectl -n fitcontrol rollout restart deploy/meal-planning-api   # rolling update, no downtime
 kubectl -n fitcontrol delete pod <pod>                           # Kubernetes starts a new one
 ```
-
-After rebuilding an image with the same tag, load it again and run `rollout restart` for that Deployment.
 
 ## Remove
 
