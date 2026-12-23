@@ -11,6 +11,7 @@ name: fitcontrol
 services:
   # --- API gateway (YARP) ---
   gateway:
+    image: fitcontrol/gateway:dev
     build:
       context: ./gateway
     restart: unless-stopped
@@ -30,6 +31,7 @@ services:
 
   # --- Frontend (Angular build served by nginx; reachable only through the gateway) ---
   frontend:
+    image: fitcontrol/frontend:dev
     build:
       context: ./frontend
     restart: unless-stopped
@@ -37,6 +39,7 @@ services:
 
   # --- Auth service (ASP.NET) ---
   auth-service:
+    image: fitcontrol/auth-service:dev
     build:
       context: ./services/auth
     restart: unless-stopped
@@ -75,6 +78,7 @@ services:
 
   # --- Meal planning service (ASP.NET) ---
   meal-planning-api:
+    image: fitcontrol/meal-planning-api:dev
     build: ./services/meal-planning
     restart: unless-stopped
     environment:
@@ -116,6 +120,7 @@ services:
 
   # --- Analytics service (Python) ---
   analytics-service:
+    image: fitcontrol/analytics-service:dev
     build: ./services/analytics-service
     restart: unless-stopped
     environment:
