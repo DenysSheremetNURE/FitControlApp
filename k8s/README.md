@@ -28,6 +28,30 @@ Everything goes into the `fitcontrol` namespace. Service names are the same as i
 
 NetworkPolicies need a network plugin that enforces them: Calico on minikube (below); k3s enforces them out of the box.
 
+## RSA keys
+
+The auth service needs `private_key.pem` and `public_key.pem` in `services/auth/Keys`. Create them once, either way.
+Never commit them.
+
+**Option 1: terminal** (on Windows use Git Bash, from the repository root)
+
+```bash
+mkdir -p services/auth/Keys
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out services/auth/Keys/private_key.pem
+openssl pkey -in services/auth/Keys/private_key.pem -pubout -out services/auth/Keys/public_key.pem
+```
+
+**Option 2: run the auth service** (needs the .NET 10 SDK, Docker and a filled `.env`)
+
+```bash
+docker compose --env-file .env -f services/auth/docker-compose.db.yml up -d
+cd services/auth
+dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5433;Database=auth_db;Username=postgres;Password=<AUTH_DB_PASSWORD from .env>"
+dotnet run --launch-profile http
+```
+
+Open http://localhost:5162/.well-known/jwks.json: the keys are created on the first request. Then stop the service with Ctrl+C.
+
 ## Run on minikube
 
 Docker builds the images, Kubernetes runs them. The link between the two is the image name:
